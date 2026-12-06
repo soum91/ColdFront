@@ -20,6 +20,15 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "1.8.0.53",
+          "buildVersion": "53",
+          "date": "2026-12-06T22:48:30Z",
+          "localizedDescription": "- Fix Smart Turbo directional overshoot and cold-start activation; add regression tests (1d2ac06)\n- docs: require mandatory picker contract in Claude instructions [skip ci] (2fa7b00)\n- docs: enforce mandatory native file picker regression policy [skip ci] (f45176e)\n- docs: record factual changes for build-51 [skip ci] (3c33d8a)\n- docs: record factual changes for build-52 [skip ci] (7182f61)\n- docs: record factual changes for build-50 [skip ci] (4cb3360)\n- docs: record factual changes for build-49 [skip ci] (a9d92b2)",
+          "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-53/Equinox-1.8.0-build-53.ipa",
+          "size": 1408916,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.0.51",
           "buildVersion": "51",
           "date": "2026-11-23T18:55:22Z",
@@ -234,22 +243,13 @@
           "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-28/Equinox-1.6.0-build-28.ipa",
           "size": 1153816,
           "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.6.0.27",
-          "buildVersion": "27",
-          "date": "2026-10-27T04:47:08Z",
-          "localizedDescription": "- Fix App Shortcut utterances for Siri and Control Center (08dd050)\n- Add one-tap AC Switch Shortcut for Control Center (4fedd4a)",
-          "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-27/Equinox-1.6.0-build-27.ipa",
-          "size": 1095878,
-          "minOSVersion": "17.0"
         }
       ],
-      "version": "1.8.0.51",
-      "versionDate": "2026-11-23T18:55:22Z",
-      "versionDescription": "- Learn pinned Govee identity from Keystone even while the bridge reading is stale (777de90)",
-      "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-51/Equinox-1.8.0-build-51.ipa",
-      "size": 1406600,
+      "version": "1.8.0.53",
+      "versionDate": "2026-12-06T22:48:30Z",
+      "versionDescription": "- Fix Smart Turbo directional overshoot and cold-start activation; add regression tests (1d2ac06)\n- docs: require mandatory picker contract in Claude instructions [skip ci] (2fa7b00)\n- docs: enforce mandatory native file picker regression policy [skip ci] (f45176e)\n- docs: record factual changes for build-51 [skip ci] (3c33d8a)\n- docs: record factual changes for build-52 [skip ci] (7182f61)\n- docs: record factual changes for build-50 [skip ci] (4cb3360)\n- docs: record factual changes for build-49 [skip ci] (a9d92b2)",
+      "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-53/Equinox-1.8.0-build-53.ipa",
+      "size": 1408916,
       "appPermissions": {}
     }
   ],
