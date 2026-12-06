@@ -32,8 +32,20 @@ struct SmartAuto: Codable, Equatable {
     static let minDwell: TimeInterval = 30 * 60
     /// The room must stay out of band this long before a flip (filters sensor noise and door openings).
     static let confirmFor: TimeInterval = 5 * 60
-    /// Start with Turbo only when the room is at least this far from the setpoint.
-    static let turboStartDeltaC = 5.0
+    /// Smart Turbo stops three Celsius degrees beyond the target, in the active direction.
+    static func turboStopTarget(mode: ACMode, set: Int, fahrenheit: Bool) -> Double? {
+        let gap = fahrenheit ? 3.0 * 9.0 / 5.0 : 3.0
+        switch mode {
+        case .heat: return Double(set) + gap
+        case .cool: return Double(set) - gap
+        default: return nil
+        }
+    }
+
+    static func turboReached(mode: ACMode, room: Double, set: Int, fahrenheit: Bool) -> Bool {
+        guard let stop = turboStopTarget(mode: mode, set: set, fahrenheit: fahrenheit) else { return false }
+        return mode == .heat ? room >= stop : room <= stop
+    }
 
     static func defaultBand(fahrenheit: Bool) -> Int { fahrenheit ? 5 : 3 }
 
@@ -86,7 +98,10 @@ struct SmartAuto: Codable, Equatable {
         // What the room is asking for.
         var wanted: ACMode = inSmartMode ? a.mode : .cool
         if let room {
-            if room >= Double(set + band) {
+            // Cold start: choose the direction from the current room and target, not the last run.
+            if s.startupTurbo == false, room != Double(set) {
+                wanted = room > Double(set) ? .cool : idleMode
+            } else if room >= Double(set + band) {
                 wanted = .cool
             } else if room <= Double(set - band) {
                 wanted = idleMode
@@ -98,7 +113,7 @@ struct SmartAuto: Codable, Equatable {
         var props: [String: Int] = [:]
 
         if wanted != a.mode {
-            if userAction || !inSmartMode {
+            if userAction || !inSmartMode || s.startupTurbo == false {
                 props[P.mode] = wanted.rawValue
             } else {
                 // Require the reading to hold, and respect the minimum time in the current mode.
@@ -121,9 +136,8 @@ struct SmartAuto: Codable, Equatable {
         // the room warms up again during the same session. Turbo is an independent
         // ConnectLife switch (t_super), not a fan-speed enum value.
         if s.startupTurbo == false, let room {
-            let gap = a.fahrenheit ? Self.turboStartDeltaC * 9 / 5 : Self.turboStartDeltaC
-            let needsCooling = finalMode == .cool && room - Double(set) >= gap
-            let needsHeating = finalMode == .heat && Double(set) - room >= gap
+            let needsCooling = finalMode == .cool && room > Double(set)
+            let needsHeating = finalMode == .heat && room < Double(set)
             if a.has(P.turbo) && (needsCooling || needsHeating) {
                 props[P.turbo] = 1
                 s.startupTurbo = true
@@ -133,12 +147,15 @@ struct SmartAuto: Codable, Equatable {
             }
         }
 
-        if s.startupTurbo == true, let room {
-            let reached = s.turboMode == ACMode.cool.rawValue ? room <= Double(set) :
-                s.turboMode == ACMode.heat.rawValue ? room >= Double(set) : true
-            if reached || (s.turboMode != nil && s.turboMode != finalMode.rawValue) {
+        // Apply the same directional threshold to startup and manually activated Turbo.
+        // Use the running mode before any planned mode reversal, never room-vs-set alone.
+        // A genuine mode change ends the old boost rather than carrying it into the opposite mode.
+        if props[P.turbo] != 1, s.startupTurbo == true || a.flag(P.turbo) {
+            let boostMode = s.turboMode.flatMap(ACMode.init(rawValue:)) ?? a.mode
+            let reached = room.map { Self.turboReached(mode: boostMode, room: $0, set: set, fahrenheit: a.fahrenheit) } ?? false
+            if reached || boostMode != finalMode || !boostMode.allowsTemperature {
                 props[P.turbo] = 0
-                props[P.fan] = FanSpeed.auto.rawValue
+                if s.startupTurbo == true { props[P.fan] = FanSpeed.auto.rawValue }
                 s.startupTurbo = nil
                 s.turboMode = nil
             }

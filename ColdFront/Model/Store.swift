@@ -79,11 +79,12 @@ final class Store: ObservableObject {
                     fresh[i].status = local.status
                 }
             }
+            let coldStarts = observedColdStarts(fresh)
             appliances = fresh
             lastUpdated = now
             Task { await self.syncSmartAutoFromBridge() }
             error = nil
-            runSmartAuto()
+            runSmartAuto(coldStarts: coldStarts)
             runTurboGuard()
             History.shared.record(self)
             publishWidgetState()
@@ -96,6 +97,7 @@ final class Store: ObservableObject {
     func backgroundTick() async {
         guard let client else { return }
         guard let fresh = try? await client.appliances() else { return }
+        let coldStarts = observedColdStarts(fresh)
         appliances = fresh
         lastUpdated = Date()
         await syncSmartAutoFromBridge()   // also brings in the bridge's Govee reading for the room temperature
@@ -103,7 +105,8 @@ final class Store: ObservableObject {
         defer { History.shared.save() }
         for a in fresh where !bridgeOwnsAuto {
             guard let st = smartAuto(a) else { continue }
-            let (cmd, next) = st.decide(for: a, room: roomTemp(a).value, userAction: false)
+            let (cmd, next) = st.decide(for: a, room: roomTemp(a).value, userAction: false,
+                                        beginStartup: coldStarts.contains(a.id))
             if next != st { smart[a.id] = next }
             if !cmd.isEmpty {
                 try? await client.set(puid: a.puid, properties: cmd.mapValues(String.init))
@@ -203,11 +206,19 @@ final class Store: ObservableObject {
         smart[a.id] = s
     }
 
+    /// Detect a confirmed off-to-on transition, including a physical remote power-on.
+    /// Do not treat the first poll of an already running AC as a cold start.
+    private func observedColdStarts(_ fresh: [Appliance]) -> Set<String> {
+        Set(fresh.filter { a in
+            a.online && a.isOn && appliances.contains { $0.id == a.id && $0.online && !$0.isOn }
+        }.map(\.id))
+    }
+
     /// Called after every poll.
-    func runSmartAuto() {
+    func runSmartAuto(coldStarts: Set<String> = []) {
         guard !bridgeOwnsAuto else { return }   // the bridge decides
         for a in appliances where smartAuto(a) != nil {
-            applySmart(a, userAction: false)
+            applySmart(a, userAction: false, beginStartup: coldStarts.contains(a.id))
         }
     }
 

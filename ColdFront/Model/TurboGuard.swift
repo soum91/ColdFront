@@ -2,7 +2,7 @@ import Foundation
 
 /// Manual Turbo auto-off: when Turbo is switched on by hand (app, remote or the unit's panel),
 /// Equinox switches it back off once the room gets within 3 °C (5 °F) of the set temperature,
-/// in Cool or Heat. Smart Auto's own startup boost is left alone (it has its own exit rule).
+/// in explicit Cool or Heat. Smart Auto owns both manual and startup Turbo in Smart mode.
 ///
 /// If Turbo is switched on when the room is already within 3 °C, it runs until the set
 /// temperature itself is reached instead, so it doesn't switch straight back off.
@@ -33,8 +33,12 @@ extension Store {
     /// Props to send for this AC right now (empty when nothing to do). Updates the watch state.
     func turboGuardCommand(_ a: Appliance, now: Date = Date()) -> [String: Int] {
         let id = a.id
-        let smartBoost = smartAuto(a)?.startupTurbo == true
-        guard a.isAirConditioner, a.online, a.isOn, a.flag(P.turbo), !smartBoost,
+        // Smart Turbo is handled by SmartAuto.decide, or by Keystone when it owns Smart.
+        guard smartAuto(a) == nil else {
+            TurboGuardStore.watches[id] = nil
+            return [:]
+        }
+        guard a.isAirConditioner, a.online, a.isOn, a.flag(P.turbo),
               a.mode == .cool || a.mode == .heat else {
             if !a.flag(P.turbo) || !a.isOn { TurboGuardStore.watches[id] = nil }
             return [:]

@@ -316,8 +316,14 @@ struct ControlView: View {
             (P.dimmer, "Dimmer", "lightbulb.min")
         ].filter { a.has($0.0) }
         let turboNote: String? = {
-            guard a.flag(P.turbo), a.isOn, store.smartAuto(a)?.startupTurbo != true,
+            guard a.flag(P.turbo), a.isOn,
                   a.mode == .cool || a.mode == .heat, let t = store.displayedTarget(a) else { return nil }
+            if let smart = store.smartAuto(a) {
+                let mode = smart.turboMode.flatMap(ACMode.init(rawValue:)) ?? a.mode
+                guard let stop = SmartAuto.turboStopTarget(mode: mode, set: t, fahrenheit: a.fahrenheit) else { return nil }
+                let direction = mode == .heat ? "above" : "below"
+                return "Turbo switches itself off at \(String(format: "%g", stop))\(a.unitSymbol), \(a.fahrenheit ? "5.4" : "3")° \(direction) your set temp."
+            }
             let gap = Int(Store.turboStopGap(fahrenheit: a.fahrenheit))
             let w = TurboGuardStore.watches[a.id]
             let stopAt = w?.offset == 0 ? t : (a.mode == .cool ? t + gap : t - gap)
