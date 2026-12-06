@@ -1,5 +1,14 @@
 # Changelog
 
+## [build-53] - 2026-12-06
+
+## Verified changes since build-51
+
+- Fix Smart Turbo directional overshoot and cold-start activation; add regression tests ([`1d2ac063`](https://github.com/soum91/ColdFront/commit/1d2ac0637a11b3c022d6f8d9986914f66f98891c); `.github/workflows/build.yml`, `ColdFront/Model/SmartAuto.swift`, `ColdFront/Model/Store.swift`, and 3 more)
+- Only start paired bridge Govee monitoring after Equinox login ([`0ea75056`](https://github.com/soum91/ColdFront/commit/0ea750567fc15a3aa6d1c15decb3fedfa6fe0670); `ColdFront/App/ColdFrontApp.swift`)
+
+[Inspect exact code changes](https://github.com/soum91/ColdFront/compare/build-51...build-53)
+
 ## [build-51] - 2026-11-23
 
 ## Verified changes since build-50
