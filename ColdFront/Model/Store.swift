@@ -281,6 +281,12 @@ final class Store: ObservableObject {
             s.setpoint = clamped
             s.fahrenheit = a.fahrenheit
             smart[a.id] = s
+            if bridgeOwnsAuto {
+                // The bridge gets the setpoint over home Wi-Fi when it can. Also put it on the AC itself,
+                // so the bridge picks it up from ConnectLife when this phone is away from home.
+                if (a.mode == .cool || a.mode == .heat) && a.targetTemp != clamped { send(a.id, [P.target: clamped]) }
+                return
+            }
             applySmart(a, userAction: true)
             return
         }

@@ -99,7 +99,8 @@ struct SmartAuto: Codable, Equatable {
         var wanted: ACMode = inSmartMode ? a.mode : .cool
         if let room {
             // Cold start: choose the direction from the current room and target, not the last run.
-            if s.startupTurbo == false, room != Double(set) {
+            // Needs a real gap, so a Govee reading a few tenths off the setpoint doesn't pick the direction.
+            if s.startupTurbo == false, abs(room - Double(set)) >= 1 {
                 wanted = room > Double(set) ? .cool : idleMode
             } else if room >= Double(set + band) {
                 wanted = .cool

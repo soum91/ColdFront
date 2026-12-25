@@ -32,6 +32,16 @@ struct SmartTurboTests {
         check(smart.decide(for: appliance(.heat), room: nil, userAction: true, beginStartup: true, now: now).state.startupTurbo == false, "wait for room reading")
         check(SmartAuto.turboReached(mode: .heat, room: 80.4, set: 75, fahrenheit: true), "Fahrenheit threshold")
         check(!SmartAuto.turboReached(mode: .cool, room: 69.7, set: 75, fahrenheit: true), "Fahrenheit before threshold")
+        // Reaching the setpoint while heating must never flip to cooling (Dec 2026 report: 18 -> 23, cooled at 23).
+        let at23 = SmartAuto(enabled: true, setpoint: 23, fahrenheit: false, lastSwitch: now)
+        for room in [23.0, 23.4, 24.5, 25.9] {
+            check(at23.decide(for: appliance(.heat), room: room, userAction: false, now: now).props[P.mode] == nil,
+                  "heating holds inside the band at \(room)")
+        }
+        let past = at23.decide(for: appliance(.heat), room: 26.2, userAction: false, now: now.addingTimeInterval(60))
+        check(past.props[P.mode] == nil, "no flip before the reading holds and the dwell passes")
+        check(at23.decide(for: appliance(.heat), room: 23.3, userAction: false, beginStartup: true, now: now).props[P.mode] == nil,
+              "cold start ignores a Govee reading a few tenths over the setpoint")
         print("Smart Turbo regression checks passed")
     }
 }

@@ -157,9 +157,15 @@ extension Store {
     /// True once the AC is on the bridge: the bridge then owns Smart Auto, so the app stops deciding itself.
     /// The AC has been sent to the bridge.
     var bridgeHasAC: Bool { HomeBridgeLink.stored.isSet && HomeBridgeLink.stored.lastSent != nil }
-    /// The bridge runs Smart only while it's actually reaching the AC (checked on every refresh). If it can't
-    /// (its ConnectLife login failing, or it can't be checked), Equinox runs Smart itself, so it never stalls.
-    var bridgeOwnsAuto: Bool { bridgeHasAC && Date().timeIntervalSince(HomeBridgeSync.acOKAt) < 240 }
+    /// Exactly one thermostat at a time. Once the AC is on the bridge, the bridge runs Smart around the clock,
+    /// including while this phone is off home Wi-Fi and can't see it. Equinox takes over only when the bridge
+    /// itself last said it couldn't reach the AC. (It used to take over whenever it couldn't check, e.g. on 5G
+    /// or right after launch away from home, and then fought the bridge, which still had the old setpoint.)
+    var bridgeOwnsAuto: Bool {
+        guard bridgeHasAC else { return false }
+        if Date().timeIntervalSince(HomeBridgeSync.acOKAt) < 240 { return true }
+        return !HomeBridgeSync.bridgeACFailing
+    }
 
     func homeBridgeConfig() -> (body: [String: Any]?, problem: String?) {
         guard let creds = Keychain.load() else { return (nil, "Sign in to ConnectLife first.") }
@@ -216,7 +222,12 @@ extension Store {
         }
         guard bridgeHasAC, let a = appliances.first(where: \.isAirConditioner),
               let ac = info["ac"] as? [String: Any] else { return }
-        if ac["ok"] as? Bool == true { HomeBridgeSync.acOKAt = Date() }
+        if ac["ok"] as? Bool == true {
+            HomeBridgeSync.acOKAt = Date()
+            HomeBridgeSync.bridgeACFailing = false
+        } else if ac["ok"] as? Bool == false, let e = ac["error"] as? String, !e.isEmpty {
+            HomeBridgeSync.bridgeACFailing = true   // the bridge can't reach the AC: Equinox runs Smart itself
+        }
         // A change made here wins: don't read the bridge back until it has surely received it.
         guard bridgeOwnsAuto, Date().timeIntervalSince(HomeBridgeSync.localChangeAt) > 20,
               let au = ac["auto"] as? [String: Any],
@@ -252,6 +263,11 @@ enum HomeBridgeSync {
     static var suppressPush = false
     static var localChangeAt = Date.distantPast
     static var acOKAt = Date.distantPast
+    /// What the bridge last reported about its own link to the AC. Kept across launches.
+    static var bridgeACFailing: Bool {
+        get { UserDefaults.standard.bool(forKey: "homeBridge.acFailing") }
+        set { UserDefaults.standard.set(newValue, forKey: "homeBridge.acFailing") }
+    }
     static func schedule(_ work: @escaping () async -> Void) {
         task?.cancel()
         task = Task {
