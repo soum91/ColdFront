@@ -20,6 +20,15 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "1.8.1.54",
+          "buildVersion": "54",
+          "date": "2026-12-25T18:21:10Z",
+          "localizedDescription": "- Smart: stop Equinox fighting the Keystone Bridge (heat flipping to cool at the setpoint) (706dbe8)\n- docs: record factual changes for build-53 [skip ci] (5f88f5e)",
+          "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-54/Equinox-1.8.1-build-54.ipa",
+          "size": 1410956,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.0.53",
           "buildVersion": "53",
           "date": "2026-12-06T22:48:30Z",
@@ -234,22 +243,13 @@
           "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-29/Equinox-1.6.0-build-29.ipa",
           "size": 1157217,
           "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.6.0.28",
-          "buildVersion": "28",
-          "date": "2026-10-28T04:37:10Z",
-          "localizedDescription": "- Put the AC in Apple Home through the Keystone Bridge, with Smart Auto running there (321fe75)",
-          "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-28/Equinox-1.6.0-build-28.ipa",
-          "size": 1153816,
-          "minOSVersion": "17.0"
         }
       ],
-      "version": "1.8.0.53",
-      "versionDate": "2026-12-06T22:48:30Z",
-      "versionDescription": "- Fix Smart Turbo directional overshoot and cold-start activation; add regression tests (1d2ac06)\n- docs: require mandatory picker contract in Claude instructions [skip ci] (2fa7b00)\n- docs: enforce mandatory native file picker regression policy [skip ci] (f45176e)\n- docs: record factual changes for build-51 [skip ci] (3c33d8a)\n- docs: record factual changes for build-52 [skip ci] (7182f61)\n- docs: record factual changes for build-50 [skip ci] (4cb3360)\n- docs: record factual changes for build-49 [skip ci] (a9d92b2)",
-      "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-53/Equinox-1.8.0-build-53.ipa",
-      "size": 1408916,
+      "version": "1.8.1.54",
+      "versionDate": "2026-12-25T18:21:10Z",
+      "versionDescription": "- Smart: stop Equinox fighting the Keystone Bridge (heat flipping to cool at the setpoint) (706dbe8)\n- docs: record factual changes for build-53 [skip ci] (5f88f5e)",
+      "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-54/Equinox-1.8.1-build-54.ipa",
+      "size": 1410956,
       "appPermissions": {}
     }
   ],
