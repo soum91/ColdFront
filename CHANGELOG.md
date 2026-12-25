@@ -1,5 +1,13 @@
 # Changelog
 
+## [build-54] - 2026-12-25
+
+## Verified changes since build-53
+
+- Smart: stop Equinox fighting the Keystone Bridge (heat flipping to cool at the setpoint) ([`706dbe81`](https://github.com/soum91/ColdFront/commit/706dbe819810d4be08042943df08fd4baf7eb876); `ColdFront/App/HomeBridge.swift`, `ColdFront/Model/SmartAuto.swift`, `ColdFront/Model/Store.swift`, and 2 more)
+
+[Inspect exact code changes](https://github.com/soum91/ColdFront/compare/build-53...build-54)
+
 ## [build-53] - 2026-12-06
 
 ## Verified changes since build-51
