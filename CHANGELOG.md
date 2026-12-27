@@ -1,5 +1,13 @@
 # Changelog
 
+## [build-55] - 2026-12-27
+
+## Verified changes since build-54
+
+- Smart: check the bridge is actually running Smart, take over if the AC isn't following it ([`a613b99d`](https://github.com/soum91/ColdFront/commit/a613b99d555c882348b017bb3e140e05af84216e); `ColdFront/App/HomeBridge.swift`, `ColdFront/Model/Store.swift`, `ColdFront/Views/ControlView.swift`, and 1 more)
+
+[Inspect exact code changes](https://github.com/soum91/ColdFront/compare/build-54...build-55)
+
 ## [build-54] - 2026-12-25
 
 ## Verified changes since build-53
