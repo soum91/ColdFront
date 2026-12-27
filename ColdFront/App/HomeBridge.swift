@@ -163,8 +163,40 @@ extension Store {
     /// or right after launch away from home, and then fought the bridge, which still had the old setpoint.)
     var bridgeOwnsAuto: Bool {
         guard bridgeHasAC else { return false }
-        if Date().timeIntervalSince(HomeBridgeSync.acOKAt) < 240 { return true }
+        // The AC visibly wasn't following Smart under the bridge: this phone runs Smart for a while.
+        if Date() < HomeBridgeSync.takeoverUntil { return false }
+        if Date().timeIntervalSince(HomeBridgeSync.acOKAt) < 240 {
+            // Reached it. Connected isn't enough: it must actually be running Smart
+            // (firmware 1.11.25+ reports when it last did).
+            if HomeBridgeSync.reportsRan { return Date().timeIntervalSince(HomeBridgeSync.bridgeRanAt) < 240 }
+            return true
+        }
         return !HomeBridgeSync.bridgeACFailing
+    }
+
+    /// Checks the AC against Smart while the bridge is in charge. If the unit sits in the wrong mode
+    /// (cooling with the room past the heat threshold, or the other way round) for longer than the bridge
+    /// could legitimately take, this phone takes over Smart for 30 minutes. 2.5 min after a change you made,
+    /// 45 min otherwise (the bridge's own 5 min hold plus 30 min between switches).
+    func bridgeWatchdog() {
+        guard bridgeHasAC, bridgeOwnsAuto else { HomeBridgeSync.wrongSince = [:]; return }
+        let now = Date()
+        for a in appliances where a.isAirConditioner {
+            guard let s = smartAuto(a), a.online, a.isOn, let room = roomTemp(a).value else {
+                HomeBridgeSync.wrongSince[a.id] = nil; continue
+            }
+            let set = Double(s.target(for: a)), band = Double(s.band(for: a))
+            let wrong = (a.mode == .cool && room <= set - band) || (a.heatSupported && a.mode == .heat && room >= set + band)
+            guard wrong else { HomeBridgeSync.wrongSince[a.id] = nil; continue }
+            let since = HomeBridgeSync.wrongSince[a.id] ?? now
+            HomeBridgeSync.wrongSince[a.id] = since
+            let afterChange = now.timeIntervalSince(HomeBridgeSync.userChangeAt) < 15 * 60
+            if now.timeIntervalSince(since) >= (afterChange ? 150 : 45 * 60) {
+                HomeBridgeSync.takeoverUntil = now.addingTimeInterval(30 * 60)
+                HomeBridgeSync.kick.insert(a.id)
+                HomeBridgeSync.wrongSince[a.id] = nil
+            }
+        }
     }
 
     func homeBridgeConfig() -> (body: [String: Any]?, problem: String?) {
@@ -222,6 +254,11 @@ extension Store {
         }
         guard bridgeHasAC, let a = appliances.first(where: \.isAirConditioner),
               let ac = info["ac"] as? [String: Any] else { return }
+        if let ago = ((ac["auto"] as? [String: Any])?["ranAgo"] as? NSNumber)?.doubleValue {
+            HomeBridgeSync.reportsRan = true
+            HomeBridgeSync.bridgeRanAt = Date().addingTimeInterval(-ago)
+        }
+        HomeBridgeSync.bridgeNote = (ac["auto"] as? [String: Any])?["note"] as? String
         if ac["ok"] as? Bool == true {
             HomeBridgeSync.acOKAt = Date()
             HomeBridgeSync.bridgeACFailing = false
@@ -263,6 +300,18 @@ enum HomeBridgeSync {
     static var suppressPush = false
     static var localChangeAt = Date.distantPast
     static var acOKAt = Date.distantPast
+    /// Firmware 1.11.25+ reports when Smart last actually ran, and what it decided.
+    static var reportsRan = false
+    static var bridgeRanAt = Date.distantPast
+    static var bridgeNote: String?
+    /// Watchdog state: when the AC started looking wrong, the person's last Smart change, and takeover.
+    static var wrongSince: [String: Date] = [:]
+    static var userChangeAt = Date.distantPast
+    static var kick: Set<String> = []   // run Smart now as if the person asked, once
+    static var takeoverUntil: Date {
+        get { UserDefaults.standard.object(forKey: "homeBridge.takeoverUntil") as? Date ?? .distantPast }
+        set { UserDefaults.standard.set(newValue, forKey: "homeBridge.takeoverUntil") }
+    }
     /// What the bridge last reported about its own link to the AC. Kept across launches.
     static var bridgeACFailing: Bool {
         get { UserDefaults.standard.bool(forKey: "homeBridge.acFailing") }

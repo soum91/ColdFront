@@ -84,6 +84,7 @@ final class Store: ObservableObject {
             lastUpdated = now
             Task { await self.syncSmartAutoFromBridge() }
             error = nil
+            bridgeWatchdog()
             runSmartAuto(coldStarts: coldStarts)
             runTurboGuard()
             History.shared.record(self)
@@ -103,9 +104,11 @@ final class Store: ObservableObject {
         await syncSmartAutoFromBridge()   // also brings in the bridge's Govee reading for the room temperature
         History.shared.record(self)
         defer { History.shared.save() }
+        bridgeWatchdog()
         for a in fresh where !bridgeOwnsAuto {
             guard let st = smartAuto(a) else { continue }
-            let (cmd, next) = st.decide(for: a, room: roomTemp(a).value, userAction: false,
+            let kicked = HomeBridgeSync.kick.remove(a.id) != nil
+            let (cmd, next) = st.decide(for: a, room: roomTemp(a).value, userAction: kicked,
                                         beginStartup: coldStarts.contains(a.id))
             if next != st { smart[a.id] = next }
             if !cmd.isEmpty {
@@ -186,6 +189,7 @@ final class Store: ObservableObject {
             ?? (a.fahrenheit ? 72 : 22)
         let keepBand = smart[a.id]?.band
         smart[a.id] = SmartAuto(enabled: true, setpoint: seed, fahrenheit: a.fahrenheit, lastSwitch: nil, band: keepBand)
+        HomeBridgeSync.userChangeAt = Date()
         var cur = a
         cur.status[P.power] = "1"
         applySmart(cur, userAction: true, beginStartup: true, extra: a.isOn ? [:] : [P.power: 1])
@@ -218,7 +222,8 @@ final class Store: ObservableObject {
     func runSmartAuto(coldStarts: Set<String> = []) {
         guard !bridgeOwnsAuto else { return }   // the bridge decides
         for a in appliances where smartAuto(a) != nil {
-            applySmart(a, userAction: false, beginStartup: coldStarts.contains(a.id))
+            let kicked = HomeBridgeSync.kick.remove(a.id) != nil
+            applySmart(a, userAction: kicked, beginStartup: coldStarts.contains(a.id))
         }
     }
 
@@ -281,6 +286,7 @@ final class Store: ObservableObject {
             s.setpoint = clamped
             s.fahrenheit = a.fahrenheit
             smart[a.id] = s
+            HomeBridgeSync.userChangeAt = Date()
             if bridgeOwnsAuto {
                 // The bridge gets the setpoint over home Wi-Fi when it can. Also put it on the AC itself,
                 // so the bridge picks it up from ConnectLife when this phone is away from home.

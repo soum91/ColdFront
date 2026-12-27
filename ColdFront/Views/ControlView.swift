@@ -64,9 +64,14 @@ struct ControlView: View {
                                 .foregroundStyle(.secondary)
                             if store.bridgeHasAC {
                                 Label(store.bridgeOwnsAuto ? "Run by the Keystone Bridge, all the time"
-                                                           : "Run by this phone: the bridge can't reach the AC right now",
+                                      : Date() < HomeBridgeSync.takeoverUntil
+                                        ? "Run by this phone for now: the AC wasn't following Smart on the bridge"
+                                        : "Run by this phone: the bridge isn't running Smart right now",
                                       systemImage: store.bridgeOwnsAuto ? "cpu" : "iphone")
                                     .font(.caption).foregroundStyle(store.bridgeOwnsAuto ? Color.secondary : Color.orange)
+                                if let note = HomeBridgeSync.bridgeNote {
+                                    Text("Bridge: \(note)").font(.caption2).foregroundStyle(.secondary)
+                                }
                             }
                         }
                     }
