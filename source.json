@@ -20,6 +20,15 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "1.8.2.55",
+          "buildVersion": "55",
+          "date": "2026-12-27T14:02:02Z",
+          "localizedDescription": "- Smart: check the bridge is actually running Smart, take over if the AC isn't following it (a613b99)\n- docs: record factual changes for build-54 [skip ci] (2d7a3c5)",
+          "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-55/Equinox-1.8.2-build-55.ipa",
+          "size": 1413249,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.1.54",
           "buildVersion": "54",
           "date": "2026-12-25T18:21:10Z",
@@ -234,22 +243,13 @@
           "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-30/Equinox-1.6.0-build-30.ipa",
           "size": 1162900,
           "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.6.0.29",
-          "buildVersion": "29",
-          "date": "2026-10-29T16:19:44Z",
-          "localizedDescription": "- Auto stays in step with Keystone (4f781e6)",
-          "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-29/Equinox-1.6.0-build-29.ipa",
-          "size": 1157217,
-          "minOSVersion": "17.0"
         }
       ],
-      "version": "1.8.1.54",
-      "versionDate": "2026-12-25T18:21:10Z",
-      "versionDescription": "- Smart: stop Equinox fighting the Keystone Bridge (heat flipping to cool at the setpoint) (706dbe8)\n- docs: record factual changes for build-53 [skip ci] (5f88f5e)",
-      "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-54/Equinox-1.8.1-build-54.ipa",
-      "size": 1410956,
+      "version": "1.8.2.55",
+      "versionDate": "2026-12-27T14:02:02Z",
+      "versionDescription": "- Smart: check the bridge is actually running Smart, take over if the AC isn't following it (a613b99)\n- docs: record factual changes for build-54 [skip ci] (2d7a3c5)",
+      "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-55/Equinox-1.8.2-build-55.ipa",
+      "size": 1413249,
       "appPermissions": {}
     }
   ],
