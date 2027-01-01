@@ -20,6 +20,15 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "1.9.0.60",
+          "buildVersion": "60",
+          "date": "2027-01-01T17:11:12Z",
+          "localizedDescription": "- CI: put the rendered chart pictures on the CI log branch (aba4064)\n- docs: record factual changes for build-59 [skip ci] (6db1af6)",
+          "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-60/Equinox-1.9.0-build-60.ipa",
+          "size": 1503312,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.9.0.59",
           "buildVersion": "59",
           "date": "2027-01-01T17:04:18Z",
@@ -234,22 +243,13 @@
           "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-34/Equinox-1.7.0-build-34.ipa",
           "size": 1250219,
           "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.6.0.33",
-          "buildVersion": "33",
-          "date": "2026-10-29T16:55:17Z",
-          "localizedDescription": "- Smart: show the unit's real mode instead of Idle (bbb749c)",
-          "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-33/Equinox-1.6.0-build-33.ipa",
-          "size": 1163890,
-          "minOSVersion": "17.0"
         }
       ],
-      "version": "1.9.0.59",
-      "versionDate": "2027-01-01T17:04:18Z",
-      "versionDescription": "- Simplify two history test fixtures so the compiler can type-check them (5146ba5)\n- Equinox 1.9.0: temperature graph colored by the mode at the time, history kept for good with 1M, 6M, 1Y and All, and backup to iCloud Drive (6a83cd0)\n- docs: record factual changes for build-57 [skip ci] (ec056c8)",
-      "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-59/Equinox-1.9.0-build-59.ipa",
-      "size": 1503381,
+      "version": "1.9.0.60",
+      "versionDate": "2027-01-01T17:11:12Z",
+      "versionDescription": "- CI: put the rendered chart pictures on the CI log branch (aba4064)\n- docs: record factual changes for build-59 [skip ci] (6db1af6)",
+      "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-60/Equinox-1.9.0-build-60.ipa",
+      "size": 1503312,
       "appPermissions": {}
     }
   ],
