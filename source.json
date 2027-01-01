@@ -20,6 +20,15 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "1.9.0.59",
+          "buildVersion": "59",
+          "date": "2027-01-01T17:04:18Z",
+          "localizedDescription": "- Simplify two history test fixtures so the compiler can type-check them (5146ba5)\n- Equinox 1.9.0: temperature graph colored by the mode at the time, history kept for good with 1M, 6M, 1Y and All, and backup to iCloud Drive (6a83cd0)\n- docs: record factual changes for build-57 [skip ci] (ec056c8)",
+          "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-59/Equinox-1.9.0-build-59.ipa",
+          "size": 1503381,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.4.57",
           "buildVersion": "57",
           "date": "2027-01-01T15:50:50Z",
@@ -234,22 +243,13 @@
           "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-33/Equinox-1.6.0-build-33.ipa",
           "size": 1163890,
           "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.6.0.32",
-          "buildVersion": "32",
-          "date": "2026-10-29T16:51:28Z",
-          "localizedDescription": "- Smart: never stall when the bridge can't reach the AC (8568e36)",
-          "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-32/Equinox-1.6.0-build-32.ipa",
-          "size": 1163774,
-          "minOSVersion": "17.0"
         }
       ],
-      "version": "1.8.4.57",
-      "versionDate": "2027-01-01T15:50:50Z",
-      "versionDescription": "- Equinox 1.8.4: changing the Smart temperature or turning the AC on sends mode and temperature straight to the AC, even when the Keystone Bridge doesn't respond (a9ba81c)\n- docs: record factual changes for build-56 [skip ci] (2ce64b1)",
-      "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-57/Equinox-1.8.4-build-57.ipa",
-      "size": 1439234,
+      "version": "1.9.0.59",
+      "versionDate": "2027-01-01T17:04:18Z",
+      "versionDescription": "- Simplify two history test fixtures so the compiler can type-check them (5146ba5)\n- Equinox 1.9.0: temperature graph colored by the mode at the time, history kept for good with 1M, 6M, 1Y and All, and backup to iCloud Drive (6a83cd0)\n- docs: record factual changes for build-57 [skip ci] (ec056c8)",
+      "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-59/Equinox-1.9.0-build-59.ipa",
+      "size": 1503381,
       "appPermissions": {}
     }
   ],
