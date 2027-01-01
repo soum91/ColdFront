@@ -1,5 +1,13 @@
 # Changelog
 
+## [build-60] - 2027-01-01
+
+## Verified changes since build-59
+
+- CI: put the rendered chart pictures on the CI log branch ([`aba4064d`](https://github.com/soum91/ColdFront/commit/aba4064d11694b426c08e2f8fd8d1bee3a813f2d); `.github/workflows/build.yml`)
+
+[Inspect exact code changes](https://github.com/soum91/ColdFront/compare/build-59...build-60)
+
 ## [build-59] - 2027-01-01
 
 ## Verified changes since build-57
