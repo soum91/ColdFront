@@ -20,6 +20,15 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "1.8.4.57",
+          "buildVersion": "57",
+          "date": "2027-01-01T15:50:50Z",
+          "localizedDescription": "- Equinox 1.8.4: changing the Smart temperature or turning the AC on sends mode and temperature straight to the AC, even when the Keystone Bridge doesn't respond (a9ba81c)\n- docs: record factual changes for build-56 [skip ci] (2ce64b1)",
+          "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-57/Equinox-1.8.4-build-57.ipa",
+          "size": 1439234,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.3.56",
           "buildVersion": "56",
           "date": "2027-01-01T05:33:40Z",
@@ -234,22 +243,13 @@
           "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-32/Equinox-1.6.0-build-32.ipa",
           "size": 1163774,
           "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.6.0.31",
-          "buildVersion": "31",
-          "date": "2026-10-29T16:44:05Z",
-          "localizedDescription": "- Smart: stop the set temp jumping back (9cf7dfb)",
-          "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-31/Equinox-1.6.0-build-31.ipa",
-          "size": 1163423,
-          "minOSVersion": "17.0"
         }
       ],
-      "version": "1.8.3.56",
-      "versionDate": "2027-01-01T05:33:40Z",
-      "versionDescription": "- Equinox 1.8.3: Smart resends heat/cool until the AC reports it, and every command is read back from the AC and repeated once if it was ignored (78eee79)\n- docs: record factual changes for build-55 [skip ci] (b4abc14)",
-      "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-56/Equinox-1.8.3-build-56.ipa",
-      "size": 1427247,
+      "version": "1.8.4.57",
+      "versionDate": "2027-01-01T15:50:50Z",
+      "versionDescription": "- Equinox 1.8.4: changing the Smart temperature or turning the AC on sends mode and temperature straight to the AC, even when the Keystone Bridge doesn't respond (a9ba81c)\n- docs: record factual changes for build-56 [skip ci] (2ce64b1)",
+      "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-57/Equinox-1.8.4-build-57.ipa",
+      "size": 1439234,
       "appPermissions": {}
     }
   ],
