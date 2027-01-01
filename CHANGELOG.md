@@ -1,5 +1,13 @@
 # Changelog
 
+## [build-57] - 2027-01-01
+
+## Verified changes since build-56
+
+- Equinox 1.8.4: changing the Smart temperature or turning the AC on sends mode and temperature straight to the AC, even when the Keystone Bridge doesn't respond ([`a9ba81c6`](https://github.com/soum91/ColdFront/commit/a9ba81c620ad9fe594642fb50eccd8ea4f8c86df); `.github/workflows/build.yml`, `.gitignore`, `ColdFront/API/ConnectLifeClient.swift`, and 9 more)
+
+[Inspect exact code changes](https://github.com/soum91/ColdFront/compare/build-56...build-57)
+
 ## [build-56] - 2027-01-01
 
 ## Verified changes since build-55
