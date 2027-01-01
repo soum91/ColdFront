@@ -54,14 +54,6 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             2>&1 | tee test.log | grep -E "error:|Test Case|Executed|TEST (SUCCEEDED|FAILED)"
 
-      - name: Chart pictures
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: charts
-          path: /tmp/equinox-charts
-          if-no-files-found: ignore
-
       - name: Build
         run: |
           set -o pipefail
@@ -87,6 +79,7 @@ jobs:
           git checkout -q -B ci-logs-ios
           git stash pop -q || true
           git add -f ci-errors.log
+          if ls /tmp/equinox-charts/*.png >/dev/null 2>&1; then mkdir -p ci-charts && cp /tmp/equinox-charts/*.png ci-charts/ && git add -f ci-charts; fi
           git commit -qm "iOS CI log for ${GITHUB_SHA}" || true
           git push -qf origin ci-logs-ios
           git checkout -q -f "$GITHUB_SHA"
