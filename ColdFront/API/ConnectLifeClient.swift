@@ -2,9 +2,16 @@ import Foundation
 import CryptoKit
 import Security
 
+/// What Store needs from the cloud, so the app tests can stand in for it.
+protocol ACCloud: Sendable {
+    func appliances() async throws -> [Appliance]
+    func set(puid: String, properties: [String: String]) async throws
+    func energy(for a: Appliance, stat: String) async throws -> (total: Double?, curve: [String: Double])
+}
+
 /// Talks to the ConnectLife cloud (the same backend the official app uses).
 /// Flow: Gigya login -> Gigya JWT -> HijuConn OAuth code -> access token -> signed gateway calls.
-actor ConnectLifeClient {
+actor ConnectLifeClient: ACCloud {
 
     enum ClientError: LocalizedError {
         case badCredentials(String)

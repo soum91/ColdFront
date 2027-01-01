@@ -29,19 +29,26 @@ final class Store: ObservableObject {
         }
     }
 
-    private var client: ConnectLifeClient?
+    private var client: (any ACCloud)?
     private var pollTask: Task<Void, Never>?
     /// Suppress poll overwrites for a few seconds after a command so the UI doesn't snap back.
     private var pendingUntil: [String: Date] = [:]
     /// Said by the last command check, when the AC didn't do what it was told.
     @Published var notice: String?
     private var commandSeq: [String: Int] = [:]
+    private var settling: [String: Task<Void, Never>] = [:]
 
     init() {
         if let creds = Keychain.load() {
             client = ConnectLifeClient(username: creds.user, password: creds.pass)
             loggedIn = true
         }
+    }
+
+    /// For the app tests: a stand-in for the cloud.
+    init(cloud: any ACCloud) {
+        client = cloud
+        loggedIn = true
     }
 
     var savedUsername: String { Keychain.load()?.user ?? "" }
@@ -174,7 +181,7 @@ final class Store: ObservableObject {
         Task {
             do {
                 try await client.set(puid: puid, properties: props.mapValues(String.init))
-                await check(id, puid: puid, props: props, seq: seq)
+                await BackgroundTime.run { await self.check(id, puid: puid, props: props, seq: seq) }
             } catch {
                 if let i = appliances.firstIndex(where: { $0.id == id }) { appliances[i] = before }
                 pendingUntil[id] = nil
@@ -238,7 +245,8 @@ final class Store: ObservableObject {
             ?? (a.fahrenheit ? 72 : 22)
         let keepBand = smart[a.id]?.band
         smart[a.id] = SmartAuto(enabled: true, setpoint: seed, fahrenheit: a.fahrenheit, lastSwitch: nil, band: keepBand)
-        HomeBridgeSync.userChangeAt = Date()
+        smart[a.id]?.personChanged()
+        takeCharge()
         var cur = a
         cur.status[P.power] = "1"
         applySmart(cur, userAction: true, beginStartup: true, extra: a.isOn ? [:] : [P.power: 1])
@@ -278,23 +286,53 @@ final class Store: ObservableObject {
 
     private func applySmart(_ a: Appliance, userAction: Bool, beginStartup: Bool = false,
                             extra: [String: Int] = [:]) {
-        if bridgeOwnsAuto {
-            // The bridge gets the new settings through pushSmartAutoToBridge; only power-on goes from here.
-            if !extra.isEmpty { send(a.id, extra) }
-            return
-        }
         guard let st = smartAuto(a) else { return }
-        let (props, next) = st.decide(for: a, room: roomTemp(a).value,
-                                      userAction: userAction, beginStartup: beginStartup)
+        let (props, next) = st.decide(for: a, room: roomTemp(a).value, userAction: userAction,
+                                      beginStartup: beginStartup, reported: (pendingUntil[a.id] ?? .distantPast) < Date())
         if next != st { smart[a.id] = next }
         let cmd = props.merging(extra) { $1 }
         if !cmd.isEmpty { send(a.id, cmd) }
+    }
+
+    /// Someone just used Smart on this phone: the phone carries it out itself and runs Smart until the AC and the
+    /// bridge both have it. Leaving it to the bridge meant nothing at all happened when the bridge missed it.
+    private func takeCharge() {
+        HomeBridgeSync.userChangeAt = Date()
+        if bridgeHasAC { HomeBridgeSync.handsOnUntil = Date().addingTimeInterval(10 * 60) }
+    }
+
+    /// Smart's command for something a person just did, for callers that send it themselves (widgets, Control
+    /// Center, Siri).
+    func smartCommand(_ a: Appliance, turningOn: Bool = false) -> [String: Int] {
+        guard smartAuto(a) != nil else { return [:] }
+        takeCharge()
+        smart[a.id]?.personChanged()
+        guard let st = smartAuto(a) else { return [:] }
+        var cur = a
+        if turningOn { cur.status[P.power] = "1" }
+        let (props, next) = st.decide(for: cur, room: roomTemp(a).value, userAction: true, beginStartup: turningOn)
+        smart[a.id] = next
+        return turningOn ? props.merging([P.power: 1]) { $1 } : props
+    }
+
+    /// Waits a second for more taps on + and -, so 16 to 23 is one command and one beep.
+    private func settleSmart(_ id: String) {
+        settling[id]?.cancel()
+        settling[id] = Task {
+            await BackgroundTime.run {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, let a = self.appliances.first(where: { $0.id == id }), a.isOn else { return }
+                self.applySmart(a, userAction: true)
+            }
+        }
     }
 
     // MARK: Convenience commands
 
     func setPower(_ a: Appliance, _ on: Bool) {
         if on, smartAuto(a) != nil {
+            smart[a.id]?.personChanged()
+            takeCharge()
             var cur = a
             cur.status[P.power] = "1"
             applySmart(cur, userAction: true, beginStartup: true, extra: [P.power: 1])
@@ -334,15 +372,10 @@ final class Store: ObservableObject {
         if var s = smartAuto(a) {
             s.setpoint = clamped
             s.fahrenheit = a.fahrenheit
+            s.personChanged()
+            takeCharge()
             smart[a.id] = s
-            HomeBridgeSync.userChangeAt = Date()
-            if bridgeOwnsAuto {
-                // The bridge gets the setpoint over home Wi-Fi. When this phone can't see the bridge, put it on
-                // the AC itself, and the bridge picks it up from ConnectLife.
-                if Date().timeIntervalSince(HomeBridgeSync.acOKAt) > 60, (a.mode == .cool || a.mode == .heat) && a.targetTemp != clamped { send(a.id, [P.target: clamped]) }
-                return
-            }
-            applySmart(a, userAction: true)
+            settleSmart(a.id)
             return
         }
         send(a.id, [P.target: clamped])
@@ -432,7 +465,10 @@ final class Store: ObservableObject {
         var on = a
         on.status[P.power] = "1"
 
-        func runSmart(_ st: SmartAuto, beginStartup: Bool = false) {
+        func runSmart(_ from: SmartAuto, beginStartup: Bool = false) {
+            var st = from
+            st.personChanged()
+            takeCharge()
             let (props, next) = st.decide(for: on, room: roomTemp(a).value,
                                           userAction: true, beginStartup: beginStartup)
             smart[a.id] = next
@@ -445,9 +481,7 @@ final class Store: ObservableObject {
                                                  fahrenheit: a.fahrenheit, lastSwitch: nil)
                 st.enabled = true
                 if let temp { st.setpoint = temp; st.fahrenheit = a.fahrenheit }
-                // A paired Keystone owns Turbo timing. It detects this power-on or
-                // Auto activation itself, so don't send a duplicate startup boost.
-                runSmart(st, beginStartup: !bridgeOwnsAuto && (!a.isOn || smartAuto(a) == nil))
+                runSmart(st, beginStartup: !a.isOn || smartAuto(a) == nil)
             } else {
                 if smartAuto(a)?.startupTurbo == true {
                     p[P.turbo] = 0

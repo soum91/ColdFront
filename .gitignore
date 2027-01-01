@@ -3,3 +3,5 @@ build/
 Payload/
 *.ipa
 .DS_Store
+build-tests/
+test.log

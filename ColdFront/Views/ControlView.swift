@@ -74,9 +74,17 @@ struct ControlView: View {
                                 Label(store.bridgeOwnsAuto ? "Run by the Keystone Bridge, all the time"
                                       : Date() < HomeBridgeSync.takeoverUntil
                                         ? "Run by this phone for now: the AC wasn't following Smart on the bridge"
+                                        : Date() < HomeBridgeSync.handsOnUntil
+                                        ? "Run by this phone until the AC and the bridge have your change"
                                         : "Run by this phone: the bridge isn't running Smart right now",
                                       systemImage: store.bridgeOwnsAuto ? "cpu" : "iphone")
                                     .font(.caption).foregroundStyle(store.bridgeOwnsAuto ? Color.secondary : Color.orange)
+                                if let e = HomeBridgeSync.pushError, HomeBridgeSync.needsPush {
+                                    Text("The bridge didn't take your last change: \(e)").font(.caption2).foregroundStyle(.orange)
+                                }
+                                if let e = HomeBridgeSync.bridgeACError {
+                                    Text("The bridge can't reach the AC: \(e)").font(.caption2).foregroundStyle(.orange)
+                                }
                                 if let note = HomeBridgeSync.bridgeNote {
                                     Text("Bridge: \(note)").font(.caption2).foregroundStyle(.secondary)
                                 }

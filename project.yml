@@ -6,12 +6,27 @@ options:
 settings:
   base:
     SWIFT_VERSION: '5.10'
-    MARKETING_VERSION: 1.8.3
+    MARKETING_VERSION: 1.8.4
     CURRENT_PROJECT_VERSION: '1'
 targets:
+  EquinoxTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+    - path: tests/AppTests
+    dependencies:
+    - target: ColdFront
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.soum91.coldfront.tests
+        GENERATE_INFOPLIST_FILE: true
+        CODE_SIGNING_ALLOWED: false
   ColdFront:
     type: application
     platform: iOS
+    scheme:
+      testTargets:
+      - EquinoxTests
     sources:
     - path: ColdFront
     - path: Shared

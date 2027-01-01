@@ -165,6 +165,10 @@ extension Store {
         guard bridgeHasAC else { return false }
         // The AC visibly wasn't following Smart under the bridge: this phone runs Smart for a while.
         if Date() < HomeBridgeSync.takeoverUntil { return false }
+        // Something was just changed on this phone: it sees that through first.
+        if Date() < HomeBridgeSync.handsOnUntil { return false }
+        // The bridge is there but hasn't taken the last change, so it still runs the old settings.
+        if HomeBridgeSync.needsPush, Date().timeIntervalSince(HomeBridgeSync.acOKAt) < 240 { return false }
         if Date().timeIntervalSince(HomeBridgeSync.acOKAt) < 240 {
             // Reached it. Connected isn't enough: it must actually be running Smart
             // (firmware 1.11.25+ reports when it last did).
@@ -264,13 +268,23 @@ extension Store {
         if ac["ok"] as? Bool == true {
             HomeBridgeSync.acOKAt = Date()
             HomeBridgeSync.bridgeACFailing = false
+            HomeBridgeSync.bridgeACError = nil
         } else if ac["ok"] as? Bool == false, let e = ac["error"] as? String, !e.isEmpty {
+            HomeBridgeSync.bridgeACError = e
             HomeBridgeSync.bridgeACFailing = true   // the bridge can't reach the AC: Equinox runs Smart itself
         }
         // A change made here that the bridge never received: send it again, and don't read the old one back.
         if HomeBridgeSync.needsPush {
             if Date().timeIntervalSince(HomeBridgeSync.localChangeAt) > 10 { await sendSmartAutoToBridge() }
             return
+        }
+        // The AC and the bridge both have the change: back to the bridge.
+        if Date() < HomeBridgeSync.handsOnUntil, Date().timeIntervalSince(HomeBridgeSync.userChangeAt) > 45,
+           let au = ac["auto"] as? [String: Any], let sp = (au["setpoint"] as? NSNumber)?.doubleValue, let s = smart[a.id],
+           au["enabled"] as? Bool == s.enabled,
+           abs(sp - (s.fahrenheit ? (Double(s.setpoint) - 32) * 5 / 9 : Double(s.setpoint))) < 0.6,
+           !a.isOn || !s.enabled || (s.expectMode == nil && s.force != true) {
+            HomeBridgeSync.handsOnUntil = .distantPast
         }
         guard bridgeOwnsAuto, Date().timeIntervalSince(HomeBridgeSync.localChangeAt) > 20,
               let au = ac["auto"] as? [String: Any],
@@ -294,7 +308,10 @@ extension Store {
         guard bridgeHasAC, !HomeBridgeSync.suppressPush else { return }
         HomeBridgeSync.localChangeAt = Date()
         HomeBridgeSync.needsPush = true
-        HomeBridgeSync.schedule { [weak self] in await self?.sendSmartAutoToBridge() }
+        // When this phone is sending the AC a command itself, give that time to arrive: the bridge then sees it
+        // done instead of sending it (and beeping) a second time.
+        let wait: Double = Date() < HomeBridgeSync.handsOnUntil ? 6 : 1.5
+        HomeBridgeSync.schedule(after: wait) { [weak self] in await self?.sendSmartAutoToBridge() }
     }
 
     /// Stays due (even across launches) until the bridge has answered, so a change made while it was busy or
@@ -302,7 +319,13 @@ extension Store {
     private func sendSmartAutoToBridge() async {
         guard let body = homeBridgeConfig().body else { return }
         let change = HomeBridgeSync.localChangeAt
-        guard (try? await HomeBridgeAPI.send(body, HomeBridgeLink.stored)) != nil else { return }
+        do {
+            _ = try await HomeBridgeAPI.send(body, HomeBridgeLink.stored)
+            HomeBridgeSync.pushError = nil
+        } catch {
+            if !Task.isCancelled { HomeBridgeSync.pushError = error.localizedDescription }
+            return
+        }
         if HomeBridgeSync.localChangeAt == change { HomeBridgeSync.needsPush = false }
         HomeBridgeSync.localChangeAt = Date()
     }
@@ -319,6 +342,14 @@ enum HomeBridgeSync {
     static var bridgeRanAt = Date.distantPast
     static var bridgeNote: String?
     static var bridgeIdle = false
+    /// Why the bridge didn't take the last change, and why it can't reach the AC.
+    static var pushError: String?
+    static var bridgeACError: String?
+    /// This phone runs Smart until then, after a change made on it.
+    static var handsOnUntil: Date {
+        get { UserDefaults.standard.object(forKey: "homeBridge.handsOnUntil") as? Date ?? .distantPast }
+        set { UserDefaults.standard.set(newValue, forKey: "homeBridge.handsOnUntil") }
+    }
     /// A Smart or scene change the bridge hasn't confirmed receiving. Dropped after 6 hours, so an old change
     /// can't overwrite a newer one made in Apple Home.
     static var needsPush: Bool {
@@ -341,12 +372,14 @@ enum HomeBridgeSync {
         get { UserDefaults.standard.bool(forKey: "homeBridge.acFailing") }
         set { UserDefaults.standard.set(newValue, forKey: "homeBridge.acFailing") }
     }
-    static func schedule(_ work: @escaping () async -> Void) {
+    static func schedule(after seconds: Double, _ work: @escaping @MainActor () async -> Void) {
         task?.cancel()
         task = Task {
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            if Task.isCancelled { return }
-            await work()
+            await BackgroundTime.run {
+                try? await Task.sleep(for: .seconds(seconds))
+                if Task.isCancelled { return }
+                await work()
+            }
         }
     }
 }

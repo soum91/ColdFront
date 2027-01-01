@@ -68,6 +68,22 @@ struct SmartTurboTests {
         check(s.a.mode == .heat, "raising the set temp past the room heats at once")
         check(s.a.targetTemp == 24, "and sets 24")
 
+        // Reported Jan 1 2027: cooling at 16, room 17, set to 23. The phone hadn't run Smart itself for days.
+        s = Sim(mode: .cool, room: 17, set: 23, acTemp: 16)
+        s.smart.expectMode = ACMode.heat.rawValue
+        s.smart.expectAt = s.now.addingTimeInterval(-86400)
+        s.smart.tries = 5
+        s.smart.tempTries = 5
+        s.smart.tempSentAt = s.now
+        s.smart.personChanged(now: s.now)
+        s.step(user: true)
+        check(s.a.mode == .heat && s.a.targetTemp == 23, "heats to 23 in one command")
+        // And 1 degree is enough when a person asked for it.
+        s = Sim(mode: .cool, room: 17, set: 18, acTemp: 16)
+        s.smart.personChanged(now: s.now)
+        s.step(user: true)
+        check(s.a.mode == .heat, "1 degree is enough after a change")
+
         // Same, without being told that a person did it, and with the AC ignoring two commands.
         s = Sim(mode: .cool, room: 20, set: 16)
         s.step()

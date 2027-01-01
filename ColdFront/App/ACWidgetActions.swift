@@ -17,9 +17,11 @@ import WidgetKit
         let a = try await device(id)
         let store = Store.shared
         var props = [P.power: on ? 1 : 0]
-        if var smart = store.smartAuto(a) {
-            if !on && smart.startupTurbo == true { props[P.turbo] = 0 }
-            smart.startupTurbo = on ? false : nil
+        if on, store.smartAuto(a) != nil {
+            props = store.smartCommand(a, turningOn: true)
+        } else if var smart = store.smartAuto(a) {
+            if smart.startupTurbo == true { props[P.turbo] = 0 }
+            smart.startupTurbo = nil
             smart.turboMode = nil
             store.smart[a.id] = smart
         }
@@ -35,11 +37,11 @@ import WidgetKit
             let next = min(a.tempRange.upperBound, max(a.tempRange.lowerBound, (store.displayedTarget(a) ?? (a.fahrenheit ? 72 : 22)) + (action == .warmer ? 1 : -1)))
             if var smart = store.smartAuto(a) {
                 smart.setpoint = next; smart.fahrenheit = a.fahrenheit; store.smart[a.id] = smart
-                // Store the target without bypassing Smart Auto's switching dwell time.
-                store.publishWidgetState()
-                return
+                props = store.smartCommand(a)
+                if props.isEmpty || !a.isOn { store.publishWidgetState(); return }
+            } else {
+                props = [P.target: next]
             }
-            props = [P.target: next]
         case .cool, .fan, .dry:
             let boosted = store.smartAuto(a)?.startupTurbo == true
             store.disableSmartAuto(a.id)

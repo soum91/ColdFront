@@ -90,11 +90,25 @@ struct SmartAuto: Codable, Equatable {
         }
     }
 
+    /// A person just changed something: act on it now, whatever this phone last thought was going on (the bridge
+    /// may have run Smart for days in between), and keep at it until the AC reports it.
+    mutating func personChanged(now: Date = Date()) {
+        force = true
+        directed = true
+        tries = 0
+        tempTries = 0
+        lastSentTarget = nil
+        pendingMode = nil
+        pendingSince = nil
+        if now.timeIntervalSince(expectAt ?? .distantPast) > 60 { expectMode = nil }
+    }
+
     /// Work out what (if anything) to send. Returns the props plus the updated state to store.
     /// Same rules as the bridge's SmartCore.h (soum91/keystone): change both together.
     /// `userAction` is true when a person just did something: that bypasses the hold and dwell timers.
+    /// `reported` is false while `a` shows what the app just sent rather than what the AC says.
     func decide(for a: Appliance, room: Double?, userAction: Bool,
-                beginStartup: Bool = false, now: Date = Date()) -> (props: [String: Int], state: SmartAuto) {
+                beginStartup: Bool = false, reported: Bool = true, now: Date = Date()) -> (props: [String: Int], state: SmartAuto) {
         var s = self
         guard enabled, a.online, a.isOn else {
             s.startupTurbo = nil
@@ -121,7 +135,7 @@ struct SmartAuto: Codable, Equatable {
         if userAction { s.force = true; s.tries = 0; s.tempTries = 0 }
 
         // For a few seconds after a command the app shows what it sent, so only count it as done after that.
-        if s.expectMode == a.mode.rawValue, now.timeIntervalSince(s.expectAt ?? .distantPast) >= 12 {
+        if reported, s.expectMode == a.mode.rawValue, now.timeIntervalSince(s.expectAt ?? .distantPast) >= 12 {
             s.expectMode = nil
             s.tries = 0
         }
@@ -163,7 +177,7 @@ struct SmartAuto: Codable, Equatable {
             s.pendingMode = nil
             s.pendingSince = nil
             if let e = s.expectMode, e != wanted.rawValue { s.expectMode = nil }
-            if s.expectMode == nil, room != nil { s.force = nil; s.directed = nil }
+            if reported, s.expectMode == nil, room != nil { s.force = nil; s.directed = nil }
         }
 
         let final = props[P.mode].flatMap(ACMode.init(rawValue:)) ?? current
