@@ -20,6 +20,15 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "1.8.3.56",
+          "buildVersion": "56",
+          "date": "2027-01-01T05:33:40Z",
+          "localizedDescription": "- Equinox 1.8.3: Smart resends heat/cool until the AC reports it, and every command is read back from the AC and repeated once if it was ignored (78eee79)\n- docs: record factual changes for build-55 [skip ci] (b4abc14)",
+          "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-56/Equinox-1.8.3-build-56.ipa",
+          "size": 1427247,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.2.55",
           "buildVersion": "55",
           "date": "2026-12-27T14:02:02Z",
@@ -234,22 +243,13 @@
           "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-31/Equinox-1.6.0-build-31.ipa",
           "size": 1163423,
           "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.6.0.30",
-          "buildVersion": "30",
-          "date": "2026-10-29T16:25:39Z",
-          "localizedDescription": "- Both Smart and the unit's own Auto (91c0fc7)",
-          "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-30/Equinox-1.6.0-build-30.ipa",
-          "size": 1162900,
-          "minOSVersion": "17.0"
         }
       ],
-      "version": "1.8.2.55",
-      "versionDate": "2026-12-27T14:02:02Z",
-      "versionDescription": "- Smart: check the bridge is actually running Smart, take over if the AC isn't following it (a613b99)\n- docs: record factual changes for build-54 [skip ci] (2d7a3c5)",
-      "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-55/Equinox-1.8.2-build-55.ipa",
-      "size": 1413249,
+      "version": "1.8.3.56",
+      "versionDate": "2027-01-01T05:33:40Z",
+      "versionDescription": "- Equinox 1.8.3: Smart resends heat/cool until the AC reports it, and every command is read back from the AC and repeated once if it was ignored (78eee79)\n- docs: record factual changes for build-55 [skip ci] (b4abc14)",
+      "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-56/Equinox-1.8.3-build-56.ipa",
+      "size": 1427247,
       "appPermissions": {}
     }
   ],
