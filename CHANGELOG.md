@@ -1,5 +1,13 @@
 # Changelog
 
+## [build-56] - 2027-01-01
+
+## Verified changes since build-55
+
+- Equinox 1.8.3: Smart resends heat/cool until the AC reports it, and every command is read back from the AC and repeated once if it was ignored ([`78eee79e`](https://github.com/soum91/ColdFront/commit/78eee79ee7527699f126d221f242d7a528f4b77b); `ColdFront/App/ACWidgetActions.swift`, `ColdFront/App/HomeBridge.swift`, `ColdFront/Model/History.swift`, and 8 more)
+
+[Inspect exact code changes](https://github.com/soum91/ColdFront/compare/build-55...build-56)
+
 ## [build-55] - 2026-12-27
 
 ## Verified changes since build-54
