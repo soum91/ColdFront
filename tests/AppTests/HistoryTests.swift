@@ -13,9 +13,11 @@ final class HistoryTests: XCTestCase {
         while t < now {
             let h = t.timeIntervalSince(now) / 3600
             let mode: Int? = [2, 1, nil, 2, 0][abs(Int(h / 14)) % 5]
-            let room = 21 + 2.5 * sin(h / 9) + 2 * sin(h / 900)
+            let daily: Double = 2.5 * sin(h / 9), yearly: Double = 2 * sin(h / 900)
+            let room: Double = 21 + daily + yearly
+            let set: Double? = mode == nil ? nil : (mode == 1 ? 23 : 19)
             d.recent["ac", default: []].append(HistorySample(t: t, ac: room.rounded(), govee: room,
-                                                             set: mode == nil ? nil : mode == 1 ? 23 : 19, mode: mode, f: false))
+                                                             set: set, mode: mode, f: false))
             t = t.addingTimeInterval(now.timeIntervalSince(t) > 7.1 * 86400 ? 1800 : 60)
         }
         d.roll(now: now)
@@ -35,8 +37,12 @@ final class HistoryTests: XCTestCase {
 
     func testAnHourKeepsItsModeAndExtremes() {
         let t = Date(timeIntervalSinceReferenceDate: 3600 * 100)
-        let s = (0..<60).map { i in HistorySample(t: t.addingTimeInterval(Double(i) * 60), ac: 20, govee: i == 5 ? 15 : 20,
-                                                  set: i < 20 ? 18 : 24, mode: i < 20 ? 2 : 1, f: false) }
+        var s: [HistorySample] = []
+        for i in 0..<60 {
+            let cooling = i < 20
+            s.append(HistorySample(t: t.addingTimeInterval(Double(i) * 60), ac: 20, govee: i == 5 ? 15 : 20,
+                                   set: cooling ? 18 : 24, mode: cooling ? 2 : 1, f: false))
+        }
         let a = HistoryData.average(s)
         XCTAssertEqual(a.mode, 1); XCTAssertEqual(a.set, 24); XCTAssertEqual(a.lo, 15); XCTAssertEqual(a.hi, 20)
     }
@@ -81,7 +87,11 @@ final class HistoryTests: XCTestCase {
 
     func testColorsFollowTheModeAtTheTime() {
         let start = now.addingTimeInterval(-6000)
-        let pts = (0..<100).map { i in PhasePoint(t: start.addingTimeInterval(Double(i) * 60 + 1), phase: i < 50 ? "cool" : i < 80 ? "heat" : nil) }
+        var pts: [PhasePoint] = []
+        for i in 0..<100 {
+            let phase: String? = i < 50 ? "cool" : i < 80 ? "heat" : nil
+            pts.append(PhasePoint(t: start.addingTimeInterval(Double(i) * 60 + 1), phase: phase))
+        }
         XCTAssertEqual(PhaseSeries.build(pts, from: start, to: now, step: 300).map(\.phase), ["cool", "heat", nil])
     }
 
