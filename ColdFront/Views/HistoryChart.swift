@@ -5,12 +5,26 @@ import SwiftUI
 struct HistoryChart: View {
     let appliance: Appliance
     @ObservedObject private var history = History.shared
-    @State private var range: TimeInterval = 12 * 3600
+    @State private var range: TimeInterval
+
+    init(appliance: Appliance, range: TimeInterval = 12 * 3600) {
+        self.appliance = appliance
+        _range = State(initialValue: range)
+    }
+
+    static let week: TimeInterval = 7 * 24 * 3600
+    static let month: TimeInterval = 30 * 24 * 3600
+    static let halfYear: TimeInterval = 182 * 24 * 3600
+    static let year: TimeInterval = 365 * 24 * 3600
+    static let all: TimeInterval = 100 * 365 * 24 * 3600
 
     private struct Series {
         var room: [TempPoint] = []
         var acLine: [TempPoint] = []    // only drawn when the room line comes from the Govee
         var set: [TempPoint] = []
+        var phases: [PhasePoint] = []
+        var low: Double?
+        var high: Double?
         var roomIsGovee = false
         var start = Date()
         var end = Date()
@@ -19,9 +33,12 @@ struct HistoryChart: View {
     }
 
     private func build() -> Series {
-        let end = Date(), start = end.addingTimeInterval(-range)
-        let samples = history.samples(appliance.id, since: start)
-        let step = TempSeries.step(for: range)
+        let end = Date()
+        var start = end.addingTimeInterval(-range)
+        // Past a week, start where the log starts: a year with two weeks in it would be a sliver at the edge.
+        if range > Self.week, let first = history.data.first(appliance.id) { start = max(start, first) }
+        let samples = history.samples(appliance, since: start)
+        let step = TempSeries.step(for: end.timeIntervalSince(start))
         let govee = samples.compactMap { s in s.govee.map { TempPoint(t: s.t, v: $0) } }
         let ac = samples.compactMap { s in s.ac.map { TempPoint(t: s.t, v: $0) } }
         var out = Series(start: start, end: end)
@@ -30,21 +47,29 @@ struct HistoryChart: View {
         let room = samples.compactMap { s in (s.govee ?? s.ac).map { TempPoint(t: s.t, v: $0) } }
         out.room = TempSeries.bucket(room, from: start, to: end, step: step)
         if out.roomIsGovee { out.acLine = TempSeries.bucket(ac, from: start, to: end, step: step) }
-        var last: Double?
+        out.phases = PhaseSeries.build(samples.map { PhasePoint(t: $0.t, phase: $0.phase) }, from: start, to: end, step: step)
+        out.low = samples.compactMap { $0.lo ?? $0.room }.min()
+        out.high = samples.compactMap { $0.hi ?? $0.room }.max()
+        var last: Double?, bucket = -1
         for s in samples {
             guard let v = s.set, v != last else { continue }
-            out.set.append(TempPoint(t: s.t, v: v)); last = v
+            // Long ranges: one set temperature per point on the line, or it's a yellow smear.
+            let i = Int(s.t.timeIntervalSince(start) / step)
+            if end.timeIntervalSince(start) > Self.week * 1.1, i == bucket, !out.set.isEmpty { out.set[out.set.count - 1].v = v }
+            else { out.set.append(TempPoint(t: s.t, v: v)) }
+            last = v; bucket = i
         }
         let all = out.room.map(\.v) + out.acLine.map(\.v) + out.set.map(\.v)
         (out.lo, out.hi) = TempSeries.bounds(all)
         return out
     }
 
-    private var lineColor: Color {
-        guard appliance.isOn else { return EquinoxColor.cool }
-        switch appliance.mode {
-        case .heat: return EquinoxColor.heat
-        default: return EquinoxColor.cool
+    private static func name(_ phase: String?) -> String {
+        switch phase {
+        case "cool": return "Cooling"
+        case "heat": return "Heating"
+        case nil: return "Off"
+        default: return "Fan or dry"
         }
     }
 
@@ -55,7 +80,11 @@ struct HistoryChart: View {
                 Text("6H").tag(6 * 3600.0)
                 Text("12H").tag(12 * 3600.0)
                 Text("24H").tag(24 * 3600.0)
-                Text("7D").tag(7 * 24 * 3600.0)
+                Text("7D").tag(Self.week)
+                Text("1M").tag(Self.month)
+                Text("6M").tag(Self.halfYear)
+                Text("1Y").tag(Self.year)
+                Text("All").tag(Self.all)
             }
             .pickerStyle(.segmented)
 
@@ -65,11 +94,14 @@ struct HistoryChart: View {
                     .frame(maxWidth: .infinity, minHeight: 170, alignment: .center)
                     .multilineTextAlignment(.center)
             } else {
-                if let lo = s.room.map(\.v).min(), let hi = s.room.map(\.v).max() {
+                if let lo = s.low, let hi = s.high {
                     HStack(spacing: 14) {
                         stat("Low", lo)
                         stat("High", hi)
                         Spacer()
+                        if range > Self.week, let first = history.data.first(appliance.id) {
+                            Text("Since \(first, format: .dateTime.day().month(.abbreviated).year())").font(.caption2).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 HStack(alignment: .top, spacing: 6) {
@@ -86,10 +118,10 @@ struct HistoryChart: View {
                                     StepShape(points: s.set, start: s.start, end: s.end, lo: s.lo, hi: s.hi)
                                         .stroke(Color.yellow.opacity(0.85), style: StrokeStyle(lineWidth: 1.4, dash: [4, 3]))
                                 }
-                                TempCurve(points: s.room, start: s.start, end: s.end, lo: s.lo, hi: s.hi, color: lineColor)
+                                TempCurve(points: s.room, start: s.start, end: s.end, lo: s.lo, hi: s.hi, color: EquinoxColor.cool, phases: s.phases)
                                 if let last = s.room.last {
                                     let p = TempMapper(start: s.start, end: s.end, lo: s.lo, hi: s.hi, size: geo.size).point(last)
-                                    Circle().fill(lineColor).frame(width: 8, height: 8)
+                                    Circle().fill(EquinoxColor.of(s.phases.last?.phase)).frame(width: 8, height: 8)
                                         .overlay(Circle().stroke(Color.black.opacity(0.4), lineWidth: 1.5))
                                         .position(p)
                                 }
@@ -100,7 +132,14 @@ struct HistoryChart: View {
                     }
                 }
                 HStack(spacing: 14) {
-                    legend(lineColor, s.roomIsGovee ? "Room (Govee)" : "Room (AC sensor)", dashed: false)
+                    Text(s.roomIsGovee ? "Room (Govee):" : "Room (AC sensor):")
+                    ForEach(["cool", "heat", "other", nil] as [String?], id: \.self) { p in
+                        if s.phases.contains(where: { $0.phase == p }) { legend(EquinoxColor.of(p), Self.name(p), dashed: false) }
+                    }
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                HStack(spacing: 14) {
                     if !s.acLine.isEmpty { legend(Color.white.opacity(0.4), "AC sensor", dashed: false) }
                     if !s.set.isEmpty { legend(.yellow, "Set", dashed: true) }
                 }
@@ -146,11 +185,14 @@ struct HistoryChart: View {
     }
 
     private func xAxis(_ s: Series) -> some View {
-        let fmt: Date.FormatStyle = range > 86400 ? .dateTime.weekday(.abbreviated) : .dateTime.hour()
+        let span = s.end.timeIntervalSince(s.start)
+        let fmt: Date.FormatStyle = span > 300 * 86400 ? .dateTime.month(.abbreviated).year()
+            : span > 7.5 * 86400 ? .dateTime.month(.abbreviated).day()
+            : span > 90000 ? .dateTime.weekday(.abbreviated) : .dateTime.hour()
         return HStack {
             Text(s.start, format: fmt)
             Spacer()
-            Text(s.start.addingTimeInterval(range / 2), format: fmt)
+            Text(s.start.addingTimeInterval(span / 2), format: fmt)
             Spacer()
             Text("Now")
         }

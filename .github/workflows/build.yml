@@ -45,7 +45,7 @@ jobs:
       - name: Generate project
         run: xcodegen generate
 
-      - name: App tests (button to command, bridge not answering)
+      - name: App tests (commands, history, backup, chart pictures)
         run: |
           set -o pipefail
           SIM=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d,reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
@@ -53,6 +53,14 @@ jobs:
             -destination "id=$SIM" -derivedDataPath build-tests \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             2>&1 | tee test.log | grep -E "error:|Test Case|Executed|TEST (SUCCEEDED|FAILED)"
+
+      - name: Chart pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: charts
+          path: /tmp/equinox-charts
+          if-no-files-found: ignore
 
       - name: Build
         run: |

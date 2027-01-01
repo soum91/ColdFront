@@ -15,6 +15,7 @@ struct ACEntry: TimelineEntry {
     var state: ACWidgetState?
     var room: [TempPoint] = []
     var set: [TempPoint] = []
+    var phases: [PhasePoint] = []
     var start: Date = .now.addingTimeInterval(-12 * 3600)
     var end: Date = .now
 
@@ -26,6 +27,7 @@ struct ACEntry: TimelineEntry {
         return .init(date: end, state: state,
                      room: (wire?.room ?? []).filter { $0.t >= start },
                      set: (wire?.set ?? []).filter { $0.t >= start },
+                     phases: wire?.phases ?? [],
                      start: start, end: end)
     }
 
@@ -144,7 +146,8 @@ struct ACGraph: View {
                         .stroke(Color.yellow.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
                 }
                 TempCurve(points: entry.room, start: entry.start, end: entry.end, lo: b.lo, hi: b.hi,
-                          color: entry.color == EquinoxColor.off ? EquinoxColor.cool : entry.color, lineWidth: lineWidth)
+                          color: entry.color == EquinoxColor.off ? EquinoxColor.cool : entry.color, lineWidth: lineWidth,
+                          phases: entry.phases)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

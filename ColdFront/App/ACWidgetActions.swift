@@ -65,7 +65,7 @@ extension Store {
                           online: a.online,
                           acSensor: a.indoorTemp.map(Double.init))
         }
-        if History.shared.log.isEmpty == false { History.shared.publishShared() }
+        if !History.shared.log.isEmpty { History.shared.publishShared() }
         AppGroup.write(snaps, "ac-widgets.json")
         if let ac = appliances.first(where: \.isAirConditioner), let r = Govee.shared.reading(for: ac.id) {
             AppGroup.write(GoveeWidgetState(name: r.name, tempC: r.tempC, humidity: r.humidity, battery: r.battery, at: r.seen,

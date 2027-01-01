@@ -23,6 +23,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("Puts the AC in Apple Home and runs Smart Auto on the ESP32 bridge, 24/7.")
                 }
+                HistoryBackupSection()
                 Section("Account") {
                     LabeledContent("Signed in as", value: store.savedUsername)
                     Button("Sign out", role: .destructive) {

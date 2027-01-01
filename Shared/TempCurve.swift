@@ -6,6 +6,29 @@ struct TempPoint: Codable, Hashable {
     var v: Double
 }
 
+/// What the AC was doing from `t` on: "cool", "heat", "other", or nil for off.
+struct PhasePoint: Codable, Hashable {
+    var t: Date
+    var phase: String?
+}
+
+enum PhaseSeries {
+    /// The phase the AC was in for most of each time bucket, as a list of changes.
+    static func build(_ pts: [PhasePoint], from start: Date, to end: Date, step: TimeInterval) -> [PhasePoint] {
+        var buckets: [Int: [String?: Int]] = [:]
+        for p in pts where p.t >= start && p.t <= end {
+            buckets[Int(p.t.timeIntervalSince(start) / step), default: [:]][p.phase, default: 0] += 1
+        }
+        var out: [PhasePoint] = []
+        for i in buckets.keys.sorted() {
+            let phase = buckets[i]!.max { ($0.value, $0.key ?? "") < ($1.value, $1.key ?? "") }!.key
+            if let last = out.last, last.phase == phase { continue }
+            out.append(PhasePoint(t: start.addingTimeInterval(Double(i) * step), phase: phase))
+        }
+        return out
+    }
+}
+
 enum TempSeries {
     /// Averages readings into time buckets and lightly smooths them, giving one continuous line
     /// (Exhale style): gaps where the app wasn't running are bridged instead of breaking the line,
@@ -39,7 +62,8 @@ enum TempSeries {
         case ...(6.5 * 3600): return 5 * 60
         case ...(13 * 3600): return 10 * 60
         case ...(25 * 3600): return 20 * 60
-        default: return 2 * 3600
+        case ...(7.5 * 24 * 3600): return 2 * 3600
+        default: return range / 84
         }
     }
 
@@ -176,8 +200,35 @@ struct TempCurve: View {
     var color: Color
     var lineWidth: CGFloat = 2.5
     var fillOpacity: Double = 0.35
+    /// When given, each stretch gets the color of what the AC was doing then instead of `color`.
+    var phases: [PhasePoint] = []
+
+    private var byPhase: LinearGradient {
+        let span = max(end.timeIntervalSince(start), 1)
+        var stops: [Gradient.Stop] = []
+        for (i, p) in phases.enumerated() {
+            let x = i == 0 ? 0 : min(max(p.t.timeIntervalSince(start) / span, 0), 1)
+            if let last = stops.last { stops.append(.init(color: last.color, location: x)) }
+            stops.append(.init(color: EquinoxColor.of(p.phase), location: x))
+        }
+        if let last = stops.last { stops.append(.init(color: last.color, location: 1)) }
+        return LinearGradient(stops: stops, startPoint: .leading, endPoint: .trailing)
+    }
 
     var body: some View {
+        if phases.isEmpty { plain } else {
+            ZStack {
+                byPhase.mask(
+                    TempCurveShape(points: points, start: start, end: end, lo: lo, hi: hi, filled: true)
+                        .fill(LinearGradient(colors: [.white.opacity(fillOpacity), .white.opacity(0)], startPoint: .top, endPoint: .bottom)))
+                byPhase.mask(
+                    TempCurveShape(points: points, start: start, end: end, lo: lo, hi: hi)
+                        .stroke(.white, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)))
+            }
+        }
+    }
+
+    private var plain: some View {
         ZStack {
             TempCurveShape(points: points, start: start, end: end, lo: lo, hi: hi, filled: true)
                 .fill(LinearGradient(colors: [color.opacity(fillOpacity), color.opacity(0)], startPoint: .top, endPoint: .bottom))
@@ -208,6 +259,7 @@ enum EquinoxColor {
 struct ACHistoryWire: Codable {
     var room: [TempPoint]
     var set: [TempPoint]
+    var phases: [PhasePoint]?
 
     static let file = "ac-history.json"
     static func load() -> [String: ACHistoryWire] { AppGroup.read([String: ACHistoryWire].self, file) ?? [:] }

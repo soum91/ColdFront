@@ -8,6 +8,12 @@ A clean, ad-free iOS controller for Hisense portable air conditioners (and other
 
 Power, mode (Cool / Dry / Fan, plus Heat on models that have it), a thermostat-style Auto that you set a temperature for and that flips the unit between Cool and Heat around it (Cool and Fan on cool-only units). It switches only when the room is ±3°C / ±5°F off target (adjustable), the reading has held for 5 minutes, and the last flip was at least 10 minutes ago. Changing the set temp acts right away. A command is repeated only when the unit doesn't report having done it, since every command makes it beep, a drag dial and +/- buttons for the setpoint, fan speed (Auto / Quiet / Low / Med / High), Eco, Sleep, Turbo, Silent and Swing toggles (only shown if your unit reports them), indoor temperature and humidity, live wattage, energy use for today / this week / this month, water-tank-full and filter alerts, and C/F switching. Status polls every 20 seconds while the app is in the foreground, and commands update the UI instantly with rollback if the server rejects them.
 
+## Temperature history
+
+Logged once a minute while the app is open, plus iOS background checks, with what the AC was doing at the time: the graph's line is colored by the mode at each point. Every minute is kept for a week, then one averaged reading per hour (with its lowest and highest), for good. Ranges: 6 and 12 hours, 1 and 7 days, 1 and 6 months, 1 year, all.
+
+Settings › Temperature history backs it up to a folder you pick in iCloud Drive, every 6 hours while the app is in use. Picking the same folder after a reinstall brings the history back. The file holds temperatures and modes only, no login.
+
 ## Smart Auto limits
 
 The unit's own auto mode picks its own setpoint, so ColdFront's Auto replaces it with app-side logic. It runs every poll while the app is open and on iOS background refresh when it's closed, which iOS schedules on its own terms (often every 15 to 60+ minutes, less if you rarely open the app). For true 24/7 auto switching it has to run on something always on.
