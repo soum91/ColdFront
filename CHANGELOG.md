@@ -1,5 +1,14 @@
 # Changelog
 
+## [build-59] - 2027-01-01
+
+## Verified changes since build-57
+
+- Simplify two history test fixtures so the compiler can type-check them ([`5146ba54`](https://github.com/soum91/ColdFront/commit/5146ba5427976cc0fa27bf1a367fa34cd9ad0fe0); `tests/AppTests/HistoryTests.swift`)
+- Equinox 1.9.0: temperature graph colored by the mode at the time, history kept for good with 1M, 6M, 1Y and All, and backup to iCloud Drive ([`6a83cd09`](https://github.com/soum91/ColdFront/commit/6a83cd092d65c27808514503e3180d7e13725f5b); `.github/workflows/build.yml`, `ColdFront/App/ACWidgetActions.swift`, `ColdFront/Model/History.swift`, and 10 more)
+
+[Inspect exact code changes](https://github.com/soum91/ColdFront/compare/build-57...build-59)
+
 ## [build-57] - 2027-01-01
 
 ## Verified changes since build-56
