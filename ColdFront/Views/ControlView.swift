@@ -37,6 +37,14 @@ struct ControlView: View {
                             .card()
                     }
 
+                    if let n = store.notice {
+                        Label(n, systemImage: "exclamationmark.arrow.circlepath")
+                            .font(.subheadline)
+                            .foregroundStyle(.orange)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .card()
+                    }
+
                     if !a.online {
                         Label("Device is offline. Check that it's plugged in and on Wi-Fi.", systemImage: "wifi.slash")
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -58,8 +66,8 @@ struct ControlView: View {
                                 Text("Switch at ±\(band)\(a.unitSymbol)").font(.subheadline)
                             }
                             Text(a.heatSupported
-                                 ? "Cools once the room is \(band)° above your set temp, heats once it's \(band)° below. The unit's own thermostat handles everything in between. Mode changes need the reading to hold 5 min and stay at least 30 min apart."
-                                 : "Cools once the room is \(band)° above your set temp, drops to fan once it's \(band)° below (no heat on this unit). Mode changes need the reading to hold 5 min and stay at least 30 min apart.")
+                                 ? "Cools once the room is \(band)° above your set temp, heats once it's \(band)° below. The unit's own thermostat handles everything in between. Mode changes need the reading to hold 5 min and stay at least 10 min apart. Changing the set temp acts right away."
+                                 : "Cools once the room is \(band)° above your set temp, drops to fan once it's \(band)° below (no heat on this unit). Mode changes need the reading to hold 5 min and stay at least 10 min apart.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             if store.bridgeHasAC {
@@ -106,7 +114,8 @@ struct ControlView: View {
             return ("Smart, \(phase) to \(s.target(for: a))\(a.unitSymbol)", Theme.accent(a))
         }
         var t = a.mode.label
-        if a.mode.allowsTemperature, let v = a.targetTemp { t += " to \(v)\(a.unitSymbol)" }
+        if a.mode.allowsTemperature, let v = store.normalTarget(a) { t += " to \(v)\(a.unitSymbol)" }
+        if a.flag(P.turbo) { t += ", Turbo" }
         return (t, Theme.accent(a))
     }
 
@@ -325,14 +334,12 @@ struct ControlView: View {
                   a.mode == .cool || a.mode == .heat, let t = store.displayedTarget(a) else { return nil }
             if let smart = store.smartAuto(a) {
                 let mode = smart.turboMode.flatMap(ACMode.init(rawValue:)) ?? a.mode
-                guard let stop = SmartAuto.turboStopTarget(mode: mode, set: t, fahrenheit: a.fahrenheit) else { return nil }
-                let direction = mode == .heat ? "above" : "below"
-                return "Turbo switches itself off at \(String(format: "%g", stop))\(a.unitSymbol), \(a.fahrenheit ? "5.4" : "3")° \(direction) your set temp."
+                guard let stop = SmartAuto.turboStopTarget(mode: mode, set: t, band: smart.band(for: a), fahrenheit: a.fahrenheit) else { return nil }
+                return "Turbo switches itself off at \(String(format: "%g", stop))\(a.unitSymbol)."
             }
-            let gap = Int(Store.turboStopGap(fahrenheit: a.fahrenheit))
-            let w = TurboGuardStore.watches[a.id]
-            let stopAt = w?.offset == 0 ? t : (a.mode == .cool ? t + gap : t - gap)
-            return "Turbo switches itself off at \(stopAt)\(a.unitSymbol)" + (w?.offset == 0 ? " (your set temp)." : ", \(gap)° short of your set temp.")
+            let short = Int(TurboGuardStore.watches[a.id]?.offset ?? 0)
+            if short == 0 { return "Turbo switches itself off at \(t)\(a.unitSymbol) (your set temp)." }
+            return "Turbo switches itself off at \(a.mode == .cool ? t + short : t - short)\(a.unitSymbol), then the AC carries on to \(t)\(a.unitSymbol)."
         }()
         return VStack(alignment: .leading, spacing: 8) {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {

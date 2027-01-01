@@ -33,6 +33,9 @@ final class Store: ObservableObject {
     private var pollTask: Task<Void, Never>?
     /// Suppress poll overwrites for a few seconds after a command so the UI doesn't snap back.
     private var pendingUntil: [String: Date] = [:]
+    /// Said by the last command check, when the AC didn't do what it was told.
+    @Published var notice: String?
+    private var commandSeq: [String: Int] = [:]
 
     init() {
         if let creds = Keychain.load() {
@@ -81,6 +84,7 @@ final class Store: ObservableObject {
             }
             let coldStarts = observedColdStarts(fresh)
             appliances = fresh
+            observeTurbo(fresh)
             lastUpdated = now
             Task { await self.syncSmartAutoFromBridge() }
             error = nil
@@ -100,6 +104,7 @@ final class Store: ObservableObject {
         guard let fresh = try? await client.appliances() else { return }
         let coldStarts = observedColdStarts(fresh)
         appliances = fresh
+        observeTurbo(fresh)
         lastUpdated = Date()
         await syncSmartAutoFromBridge()   // also brings in the bridge's Govee reading for the room temperature
         History.shared.record(self)
@@ -140,21 +145,65 @@ final class Store: ObservableObject {
 
     func appliance(_ id: String) -> Appliance? { appliances.first { $0.id == id } }
 
-    /// Send properties, update the UI immediately, roll back on failure.
-    func send(_ id: String, _ props: [String: Int]) {
+    /// What else has to go along with a command, because of how the AC treats Turbo.
+    private func complete(_ a: Appliance, _ props: [String: Int]) -> [String: Int] {
+        var p = props
+        if props[P.turbo] == 1 {
+            // These and Turbo exclude each other on the AC.
+            for k in [P.sleep, P.mute, P.eco] where (a.int(k) ?? 0) > 0 && p[k] == nil { p[k] = 0 }
+        } else if a.flag(P.turbo), props[P.turbo] == nil,
+                  props[P.mode] != nil || props[P.target] != nil || props[P.fan] != nil {
+            p[P.turbo] = 0   // picking a mode, temperature or fan speed ends Turbo, like on the remote
+            if props[P.target] == nil, let t = normalTarget(a) { p[P.target] = t }
+        }
+        return p
+    }
+
+    /// Send properties, update the UI immediately, roll back on failure, then check that the AC did it.
+    func send(_ id: String, _ raw: [String: Int]) {
         guard let client, let idx = appliances.firstIndex(where: { $0.id == id }) else { return }
         let before = appliances[idx]
+        let props = complete(before, raw)
         for (k, v) in props { appliances[idx].status[k] = String(v) }
+        observeTurbo([appliances[idx]])
         pendingUntil[id] = Date().addingTimeInterval(8)
+        notice = nil
+        let seq = (commandSeq[id] ?? 0) + 1
+        commandSeq[id] = seq
         let puid = before.puid
-        let strings = props.mapValues(String.init)
         Task {
             do {
-                try await client.set(puid: puid, properties: strings)
+                try await client.set(puid: puid, properties: props.mapValues(String.init))
+                await check(id, puid: puid, props: props, seq: seq)
             } catch {
                 if let i = appliances.firstIndex(where: { $0.id == id }) { appliances[i] = before }
                 pendingUntil[id] = nil
                 self.error = error.localizedDescription
+            }
+        }
+    }
+
+    /// ConnectLife saying "OK" only means it took the command. Read the AC back, send once more if it didn't
+    /// change, and say so if it still didn't. Dropped as soon as a newer command is sent.
+    private func check(_ id: String, puid: String, props: [String: Int], seq: Int) async {
+        for attempt in 1...2 {
+            try? await Task.sleep(for: .seconds(12))
+            guard commandSeq[id] == seq, let client,
+                  let now = try? await client.appliances().first(where: { $0.id == id }), commandSeq[id] == seq else { return }
+            var missed: [String] = []
+            for (key, name) in [(P.power, "power"), (P.mode, "mode"), (P.turbo, "Turbo"), (P.target, "temperature")] {
+                guard let want = props[key], now.has(key), now.int(key) != want else { continue }
+                if key != P.power, !now.isOn { continue }
+                if key == P.target, now.flag(P.turbo) || !now.mode.allowsTemperature { continue }
+                missed.append(name)
+            }
+            if missed.isEmpty { return }
+            if attempt == 1, now.online {
+                try? await client.set(puid: puid, properties: props.mapValues(String.init))
+            } else {
+                notice = now.online ? "The AC didn't change its \(missed.joined(separator: " and ")). Sent it twice."
+                                    : "ConnectLife says the AC is offline, so it didn't get that."
+                return
             }
         }
     }
@@ -181,11 +230,11 @@ final class Store: ObservableObject {
 
     /// Setpoint the dial should show: Smart Auto's own target when it's on, otherwise the unit's.
     func displayedTarget(_ a: Appliance) -> Int? {
-        smartAuto(a)?.target(for: a) ?? a.targetTemp
+        smartAuto(a)?.target(for: a) ?? normalTarget(a)
     }
 
     func enableSmartAuto(_ a: Appliance) {
-        let seed = a.targetTemp.flatMap { a.mode.allowsTemperature ? $0 : nil }
+        let seed = normalTarget(a).flatMap { a.mode.allowsTemperature ? $0 : nil }
             ?? (a.fahrenheit ? 72 : 22)
         let keepBand = smart[a.id]?.band
         smart[a.id] = SmartAuto(enabled: true, setpoint: seed, fahrenheit: a.fahrenheit, lastSwitch: nil, band: keepBand)
@@ -254,7 +303,7 @@ final class Store: ObservableObject {
         var p = [P.power: on ? 1 : 0]
         if !on, smartAuto(a)?.startupTurbo == true { p[P.turbo] = 0 }
         if !on { smart[a.id]?.startupTurbo = nil; smart[a.id]?.turboMode = nil }
-        if on, a.mode.allowsTemperature, let t = a.targetTemp { p[P.target] = t }
+        if on, a.mode.allowsTemperature, let t = normalTarget(a) { p[P.target] = t }
         send(a.id, p)
     }
 
@@ -267,7 +316,7 @@ final class Store: ObservableObject {
         disableSmartAuto(a.id)
         var p = [P.power: 1, P.mode: m.rawValue]
         if boosted { p[P.turbo] = 0 }
-        if m.allowsTemperature, let t = a.targetTemp { p[P.target] = t }
+        if m.allowsTemperature, let t = normalTarget(a) { p[P.target] = t }
         send(a.id, p)
     }
 
@@ -288,9 +337,9 @@ final class Store: ObservableObject {
             smart[a.id] = s
             HomeBridgeSync.userChangeAt = Date()
             if bridgeOwnsAuto {
-                // The bridge gets the setpoint over home Wi-Fi when it can. Also put it on the AC itself,
-                // so the bridge picks it up from ConnectLife when this phone is away from home.
-                if (a.mode == .cool || a.mode == .heat) && a.targetTemp != clamped { send(a.id, [P.target: clamped]) }
+                // The bridge gets the setpoint over home Wi-Fi. When this phone can't see the bridge, put it on
+                // the AC itself, and the bridge picks it up from ConnectLife.
+                if Date().timeIntervalSince(HomeBridgeSync.acOKAt) > 60, (a.mode == .cool || a.mode == .heat) && a.targetTemp != clamped { send(a.id, [P.target: clamped]) }
                 return
             }
             applySmart(a, userAction: true)
@@ -313,7 +362,6 @@ final class Store: ObservableObject {
         if key == P.turbo {
             smart[a.id]?.startupTurbo = nil
             smart[a.id]?.turboMode = nil
-            resetTurboGuard(a.id)
         }
         send(a.id, [key: a.flag(key) ? 0 : 1])
     }
@@ -338,15 +386,21 @@ final class Store: ObservableObject {
     // MARK: Scenes
 
     /// Send and wait for the server to accept (used by scenes and Shortcuts, where the process may be suspended right after).
-    func commit(_ id: String, _ props: [String: Int]) async throws {
+    func commit(_ id: String, _ raw: [String: Int]) async throws {
         guard let client, let idx = appliances.firstIndex(where: { $0.id == id }) else {
             throw ConnectLifeClient.ClientError.unexpected("Not signed in")
         }
         let before = appliances[idx]
+        let props = complete(before, raw)
         for (k, v) in props { appliances[idx].status[k] = String(v) }
+        observeTurbo([appliances[idx]])
         pendingUntil[id] = Date().addingTimeInterval(8)
+        notice = nil
+        let seq = (commandSeq[id] ?? 0) + 1
+        commandSeq[id] = seq
         do {
             try await client.set(puid: before.puid, properties: props.mapValues(String.init))
+            Task { await check(id, puid: before.puid, props: props, seq: seq) }
             publishWidgetState()
         } catch {
             if let i = appliances.firstIndex(where: { $0.id == id }) { appliances[i] = before }
@@ -387,7 +441,7 @@ final class Store: ObservableObject {
 
         if let m = s.acMode {
             if m == .auto {
-                var st = smart[a.id] ?? SmartAuto(enabled: true, setpoint: temp ?? a.targetTemp ?? (a.fahrenheit ? 72 : 22),
+                var st = smart[a.id] ?? SmartAuto(enabled: true, setpoint: temp ?? normalTarget(a) ?? (a.fahrenheit ? 72 : 22),
                                                  fahrenheit: a.fahrenheit, lastSwitch: nil)
                 st.enabled = true
                 if let temp { st.setpoint = temp; st.fahrenheit = a.fahrenheit }
@@ -400,7 +454,7 @@ final class Store: ObservableObject {
                 }
                 disableSmartAuto(a.id)
                 p[P.mode] = m.rawValue
-                if m.allowsTemperature, let t = temp ?? a.targetTemp { p[P.target] = t }
+                if m.allowsTemperature, let t = temp ?? normalTarget(a) { p[P.target] = t }
             }
         } else if var st = smartAuto(a) {
             if let temp { st.setpoint = temp; st.fahrenheit = a.fahrenheit }

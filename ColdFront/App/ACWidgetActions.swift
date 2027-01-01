@@ -45,7 +45,7 @@ import WidgetKit
             store.disableSmartAuto(a.id)
             props = [P.power: 1, P.mode: action == .cool ? 2 : action == .fan ? 0 : 3]
             if boosted { props[P.turbo] = 0 }
-            if action == .cool, let target = a.targetTemp { props[P.target] = target }
+            if action == .cool, let target = store.normalTarget(a) { props[P.target] = target }
         case .sleep, .eco:
             let key = action == .sleep ? P.sleep : P.eco
             guard a.has(key) else { throw EquinoxIntentError(message: "This AC does not expose that setting.") }

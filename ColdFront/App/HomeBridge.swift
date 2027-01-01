@@ -168,6 +168,7 @@ extension Store {
         if Date().timeIntervalSince(HomeBridgeSync.acOKAt) < 240 {
             // Reached it. Connected isn't enough: it must actually be running Smart
             // (firmware 1.11.25+ reports when it last did).
+            if HomeBridgeSync.bridgeIdle { return true }   // Smart or the AC is off there: nothing to run
             if HomeBridgeSync.reportsRan { return Date().timeIntervalSince(HomeBridgeSync.bridgeRanAt) < 240 }
             return true
         }
@@ -176,8 +177,8 @@ extension Store {
 
     /// Checks the AC against Smart while the bridge is in charge. If the unit sits in the wrong mode
     /// (cooling with the room past the heat threshold, or the other way round) for longer than the bridge
-    /// could legitimately take, this phone takes over Smart for 30 minutes. 2.5 min after a change you made,
-    /// 45 min otherwise (the bridge's own 5 min hold plus 30 min between switches).
+    /// could legitimately take, this phone takes over Smart for 30 minutes. 6 min after a change you made (the
+    /// bridge sends it again every 75 s), 25 min otherwise (its 5 min hold plus 10 min between switches).
     func bridgeWatchdog() {
         guard bridgeHasAC, bridgeOwnsAuto else { HomeBridgeSync.wrongSince = [:]; return }
         let now = Date()
@@ -191,7 +192,7 @@ extension Store {
             let since = HomeBridgeSync.wrongSince[a.id] ?? now
             HomeBridgeSync.wrongSince[a.id] = since
             let afterChange = now.timeIntervalSince(HomeBridgeSync.userChangeAt) < 15 * 60
-            if now.timeIntervalSince(since) >= (afterChange ? 150 : 45 * 60) {
+            if now.timeIntervalSince(since) >= (afterChange ? 6 * 60 : 25 * 60) {
                 HomeBridgeSync.takeoverUntil = now.addingTimeInterval(30 * 60)
                 HomeBridgeSync.kick.insert(a.id)
                 HomeBridgeSync.wrongSince[a.id] = nil
@@ -259,13 +260,18 @@ extension Store {
             HomeBridgeSync.bridgeRanAt = Date().addingTimeInterval(-ago)
         }
         HomeBridgeSync.bridgeNote = (ac["auto"] as? [String: Any])?["note"] as? String
+        HomeBridgeSync.bridgeIdle = (ac["auto"] as? [String: Any])?["enabled"] as? Bool == false || ac["on"] as? Bool == false
         if ac["ok"] as? Bool == true {
             HomeBridgeSync.acOKAt = Date()
             HomeBridgeSync.bridgeACFailing = false
         } else if ac["ok"] as? Bool == false, let e = ac["error"] as? String, !e.isEmpty {
             HomeBridgeSync.bridgeACFailing = true   // the bridge can't reach the AC: Equinox runs Smart itself
         }
-        // A change made here wins: don't read the bridge back until it has surely received it.
+        // A change made here that the bridge never received: send it again, and don't read the old one back.
+        if HomeBridgeSync.needsPush {
+            if Date().timeIntervalSince(HomeBridgeSync.localChangeAt) > 10 { await sendSmartAutoToBridge() }
+            return
+        }
         guard bridgeOwnsAuto, Date().timeIntervalSince(HomeBridgeSync.localChangeAt) > 20,
               let au = ac["auto"] as? [String: Any],
               let en = au["enabled"] as? Bool,
@@ -287,10 +293,18 @@ extension Store {
     func pushSmartAutoToBridge() {
         guard bridgeHasAC, !HomeBridgeSync.suppressPush else { return }
         HomeBridgeSync.localChangeAt = Date()
-        HomeBridgeSync.schedule { [weak self] in
-            guard let body = self?.homeBridgeConfig().body else { return }
-            _ = try? await HomeBridgeAPI.send(body, HomeBridgeLink.stored)
-        }
+        HomeBridgeSync.needsPush = true
+        HomeBridgeSync.schedule { [weak self] in await self?.sendSmartAutoToBridge() }
+    }
+
+    /// Stays due (even across launches) until the bridge has answered, so a change made while it was busy or
+    /// this phone was away isn't lost.
+    private func sendSmartAutoToBridge() async {
+        guard let body = homeBridgeConfig().body else { return }
+        let change = HomeBridgeSync.localChangeAt
+        guard (try? await HomeBridgeAPI.send(body, HomeBridgeLink.stored)) != nil else { return }
+        if HomeBridgeSync.localChangeAt == change { HomeBridgeSync.needsPush = false }
+        HomeBridgeSync.localChangeAt = Date()
     }
 }
 
@@ -304,6 +318,16 @@ enum HomeBridgeSync {
     static var reportsRan = false
     static var bridgeRanAt = Date.distantPast
     static var bridgeNote: String?
+    static var bridgeIdle = false
+    /// A Smart or scene change the bridge hasn't confirmed receiving. Dropped after 6 hours, so an old change
+    /// can't overwrite a newer one made in Apple Home.
+    static var needsPush: Bool {
+        get {
+            guard let at = UserDefaults.standard.object(forKey: "homeBridge.pushDueSince") as? Date else { return false }
+            return Date().timeIntervalSince(at) < 6 * 3600
+        }
+        set { UserDefaults.standard.set(newValue ? Date() : nil, forKey: "homeBridge.pushDueSince") }
+    }
     /// Watchdog state: when the AC started looking wrong, the person's last Smart change, and takeover.
     static var wrongSince: [String: Date] = [:]
     static var userChangeAt = Date.distantPast

@@ -106,7 +106,7 @@ struct DeviceCard: View {
             parts.append("Set \(smart.target(for: a))\(a.unitSymbol)")
         } else if a.isOn {
             parts.append(a.mode.label)
-            if a.mode.allowsTemperature, let t = a.targetTemp { parts.append("Set \(t)\(a.unitSymbol)") }
+            if a.mode.allowsTemperature, let t = store.normalTarget(a) { parts.append("Set \(t)\(a.unitSymbol)") }
         } else {
             parts.append("Off")
         }

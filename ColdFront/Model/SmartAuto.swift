@@ -26,24 +26,42 @@ struct SmartAuto: Codable, Equatable {
     var startupTurbo: Bool?
     var turboMode: Int?
 
+    /// A change made by a person that the AC hasn't carried out yet. It stays until the AC reports it, so one
+    /// failed or ignored command can't strand it behind the switch timer.
+    var force: Bool?
+    var directed: Bool?
+    var lastSet: Int?
+    var lastSetF: Bool?
+    /// Mode that was sent and isn't confirmed by the AC yet.
+    var expectMode: Int?
+    var expectAt: Date?
+    var tries: Int?
+    var tempSentAt: Date?
+    var tempTries: Int?
+    var turboSentAt: Date?
+
     enum Phase: String { case cooling, heating, idle }
 
     /// Minimum time in a mode before ColdFront will flip it again.
-    static let minDwell: TimeInterval = 30 * 60
+    static let minDwell: TimeInterval = 10 * 60
     /// The room must stay out of band this long before a flip (filters sensor noise and door openings).
     static let confirmFor: TimeInterval = 5 * 60
-    /// Smart Turbo stops three Celsius degrees beyond the target, in the active direction.
-    static func turboStopTarget(mode: ACMode, set: Int, fahrenheit: Bool) -> Double? {
-        let gap = fahrenheit ? 3.0 * 9.0 / 5.0 : 3.0
+    /// The AC hasn't reported the new mode: send it again after this long (slower after three tries).
+    static let resendAfter: TimeInterval = 75
+
+    /// Where Smart ends Turbo: past the set temperature by up to 3 °C, but never more than half the band. Running
+    /// 3 °C past with a 3 °C band landed exactly where Smart switches to the opposite mode.
+    static func turboStopTarget(mode: ACMode, set: Int, band: Int, fahrenheit: Bool) -> Double? {
+        let past = min(fahrenheit ? 5.4 : 3.0, Double(band) / 2)
         switch mode {
-        case .heat: return Double(set) + gap
-        case .cool: return Double(set) - gap
+        case .heat: return Double(set) + past
+        case .cool: return Double(set) - past
         default: return nil
         }
     }
 
-    static func turboReached(mode: ACMode, room: Double, set: Int, fahrenheit: Bool) -> Bool {
-        guard let stop = turboStopTarget(mode: mode, set: set, fahrenheit: fahrenheit) else { return false }
+    static func turboReached(mode: ACMode, room: Double, set: Int, band: Int, fahrenheit: Bool) -> Bool {
+        guard let stop = turboStopTarget(mode: mode, set: set, band: band, fahrenheit: fahrenheit) else { return false }
         return mode == .heat ? room >= stop : room <= stop
     }
 
@@ -73,17 +91,17 @@ struct SmartAuto: Codable, Equatable {
     }
 
     /// Work out what (if anything) to send. Returns the props plus the updated state to store.
-    /// `userAction` is true when the person just tapped Smart, changed the setpoint or powered on:
-    /// that bypasses the confirm/dwell timers, because they asked for it.
+    /// Same rules as the bridge's SmartCore.h (soum91/keystone): change both together.
+    /// `userAction` is true when a person just did something: that bypasses the hold and dwell timers.
     func decide(for a: Appliance, room: Double?, userAction: Bool,
                 beginStartup: Bool = false, now: Date = Date()) -> (props: [String: Int], state: SmartAuto) {
         var s = self
         guard enabled, a.online, a.isOn else {
             s.startupTurbo = nil
             s.turboMode = nil
+            s.expectMode = nil
             return ([:], s)
         }
-
         if beginStartup {
             s.startupTurbo = false
             s.turboMode = nil
@@ -91,30 +109,45 @@ struct SmartAuto: Codable, Equatable {
 
         let set = target(for: a)
         let band = band(for: a)
+        let gap = a.fahrenheit ? 2.0 : 1.0
         let idleMode: ACMode = a.heatSupported ? .heat : .fan
-        let smartModes: Set<ACMode> = a.heatSupported ? [.cool, .heat] : [.cool, .fan]
-        let inSmartMode = smartModes.contains(a.mode)
+        let diff = room.map { $0 - Double(set) }
+
+        if let last = s.lastSet, s.lastSetF == a.fahrenheit, last != set {
+            s.force = true; s.directed = true; s.tries = 0; s.tempTries = 0
+        }
+        s.lastSet = set
+        s.lastSetF = a.fahrenheit
+        if userAction { s.force = true; s.tries = 0; s.tempTries = 0 }
+
+        // For a few seconds after a command the app shows what it sent, so only count it as done after that.
+        if s.expectMode == a.mode.rawValue, now.timeIntervalSince(s.expectAt ?? .distantPast) >= 12 {
+            s.expectMode = nil
+            s.tries = 0
+        }
+        let current = s.expectMode.flatMap(ACMode.init(rawValue:)) ?? a.mode
+        let inSmartMode = current == .cool || current == idleMode
 
         // What the room is asking for.
-        var wanted: ACMode = inSmartMode ? a.mode : .cool
-        if let room {
-            // Cold start: choose the direction from the current room and target, not the last run.
-            // Needs a real gap, so a Govee reading a few tenths off the setpoint doesn't pick the direction.
-            if s.startupTurbo == false, abs(room - Double(set)) >= 1 {
-                wanted = room > Double(set) ? .cool : idleMode
-            } else if room >= Double(set + band) {
+        var wanted: ACMode = inSmartMode ? current : .cool
+        if let diff {
+            if s.startupTurbo == false || s.directed == true, abs(diff) >= gap {
+                wanted = diff > 0 ? .cool : idleMode
+            } else if diff >= Double(band) {
                 wanted = .cool
-            } else if room <= Double(set - band) {
+            } else if diff <= -Double(band) {
                 wanted = idleMode
             } else if !inSmartMode {
-                wanted = room >= Double(set) ? .cool : idleMode
+                wanted = diff >= 0 ? .cool : idleMode
             }
         }
 
         var props: [String: Int] = [:]
-
         if wanted != a.mode {
-            if userAction || !inSmartMode || s.startupTurbo == false {
+            if s.expectMode == wanted.rawValue {
+                let wait = (s.tries ?? 0) < 3 ? Self.resendAfter : 10 * 60
+                if now.timeIntervalSince(s.expectAt ?? .distantPast) >= wait { props[P.mode] = wanted.rawValue }
+            } else if s.force == true || !inSmartMode || (s.startupTurbo == false && room != nil) {
                 props[P.mode] = wanted.rawValue
             } else {
                 // Require the reading to hold, and respect the minimum time in the current mode.
@@ -129,60 +162,66 @@ struct SmartAuto: Codable, Equatable {
         } else {
             s.pendingMode = nil
             s.pendingSince = nil
+            if let e = s.expectMode, e != wanted.rawValue { s.expectMode = nil }
+            if s.expectMode == nil, room != nil { s.force = nil; s.directed = nil }
         }
 
-        let finalMode = props[P.mode].flatMap(ACMode.init(rawValue:)) ?? a.mode
+        let final = props[P.mode].flatMap(ACMode.init(rawValue:)) ?? current
 
-        // A single boost per Smart activation or power-on. Never rearm it merely because
-        // the room warms up again during the same session. Turbo is an independent
-        // ConnectLife switch (t_super), not a fan-speed enum value.
-        if s.startupTurbo == false, let room {
-            let needsCooling = finalMode == .cool && room > Double(set)
-            let needsHeating = finalMode == .heat && room < Double(set)
-            if a.has(P.turbo) && (needsCooling || needsHeating) {
-                props[P.turbo] = 1
-                s.startupTurbo = true
-                s.turboMode = finalMode.rawValue
-            } else {
-                s.startupTurbo = nil
-            }
+        // Turbo. The AC moves its own set temperature while it runs, so that number is ignored and put back after.
+        let boosting = s.startupTurbo == true
+        if boosting, !a.flag(P.turbo), now.timeIntervalSince(s.turboSentAt ?? .distantPast) > 3 * 60 {
+            s.startupTurbo = nil      // ended by hand, or never took
+            s.turboMode = nil
         }
-
-        // Apply the same directional threshold to startup and manually activated Turbo.
-        // Use the running mode before any planned mode reversal, never room-vs-set alone.
-        // A genuine mode change ends the old boost rather than carrying it into the opposite mode.
-        if props[P.turbo] != 1, s.startupTurbo == true || a.flag(P.turbo) {
-            let boostMode = s.turboMode.flatMap(ACMode.init(rawValue:)) ?? a.mode
-            let reached = room.map { Self.turboReached(mode: boostMode, room: $0, set: set, fahrenheit: a.fahrenheit) } ?? false
-            if reached || boostMode != finalMode || !boostMode.allowsTemperature {
+        let turboOn = a.flag(P.turbo) || s.startupTurbo == true
+        if turboOn {
+            let boostMode = s.turboMode.flatMap(ACMode.init(rawValue:)) ?? current
+            let reached = room.map { Self.turboReached(mode: boostMode, room: $0, set: set, band: band, fahrenheit: a.fahrenheit) } ?? false
+            if reached || boostMode != final || !boostMode.allowsTemperature {
                 props[P.turbo] = 0
-                if s.startupTurbo == true { props[P.fan] = FanSpeed.auto.rawValue }
+                if boosting { props[P.fan] = FanSpeed.auto.rawValue }
+                if final.allowsTemperature { props[P.target] = set }
                 s.startupTurbo = nil
                 s.turboMode = nil
             }
         }
 
-        // Only send the setpoint when the mode changes or the person changed it, and never
-        // the same value twice. Stops a mismatch in the reported value from spamming the unit.
-        if finalMode.allowsTemperature, a.targetTemp != set {
-            let modeChanging = props[P.mode] != nil
-            if modeChanging || userAction || s.lastSentTarget != set {
-                props[P.target] = set
+        // Set temperature: when it changed, and up to three times if the AC doesn't take it. Not during Turbo.
+        if final.allowsTemperature, props[P.target] == nil, a.targetTemp != set, !turboOn {
+            let again = now.timeIntervalSince(s.tempSentAt ?? .distantPast) >= 3 * 60 && (s.tempTries ?? 0) < 3
+            if props[P.mode] != nil || s.lastSentTarget != set || again { props[P.target] = set }
+        }
+
+        // One startup Turbo per activation, on its own, once the AC is in the right mode at the right temperature
+        // (a mode or temperature command cancels Turbo). Never with Sleep on.
+        if s.startupTurbo == false, let diff {
+            let useful = a.has(P.turbo) && (a.int(P.sleep) ?? 0) == 0
+                && ((wanted == .cool && diff >= gap) || (wanted == .heat && diff <= -gap))
+            if !useful || turboOn {
+                s.startupTurbo = nil
+            } else if props.isEmpty, a.mode == wanted, s.expectMode == nil, a.targetTemp == set {
+                props[P.turbo] = 1
+                s.startupTurbo = true
+                s.turboMode = wanted.rawValue
+                s.turboSentAt = now
             }
         }
 
-        // Never re-send an identical command.
-        if !userAction, props[P.mode] == nil, let t = props[P.target], t == s.lastSentTarget {
-            props[P.target] = nil
-        }
-
         if let m = props[P.mode] {
+            s.expectMode = m
+            s.expectAt = now
+            s.tries = (s.tries ?? 0) + 1
             s.lastSwitch = now
             s.lastSentMode = m
             s.pendingMode = nil
             s.pendingSince = nil
         }
-        if let t = props[P.target] { s.lastSentTarget = t }
+        if let t = props[P.target] {
+            s.tempTries = s.lastSentTarget == t ? (s.tempTries ?? 0) + 1 : 1
+            s.lastSentTarget = t
+            s.tempSentAt = now
+        }
         return (props, s)
     }
 }

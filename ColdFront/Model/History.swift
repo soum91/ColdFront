@@ -46,7 +46,7 @@ final class History: ObservableObject {
             let setpoint: Double? = {
                 guard a.isOn else { return nil }
                 if let s = store.smartAuto(a) { return Double(s.target(for: a)) }
-                return a.mode.allowsTemperature ? a.targetTemp.map(Double.init) : nil
+                return a.mode.allowsTemperature ? store.normalTarget(a).map(Double.init) : nil
             }()
             list.append(Sample(t: now, ac: a.indoorTemp.map(Double.init), govee: g, set: setpoint,
                                mode: a.isOn ? a.mode.rawValue : nil))
