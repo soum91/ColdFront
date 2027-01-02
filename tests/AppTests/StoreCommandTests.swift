@@ -9,6 +9,7 @@ actor FakeAC: ACCloud {
 
     init(_ status: [String: String]) { self.status = status }
     func ignore(_ n: Int) { ignoreNext = n }
+    func become(_ s: [String: String]) { status.merge(s) { $1 } }
     func appliances() async throws -> [Appliance] {
         [Appliance(json: ["deviceId": "ac", "puid": "p", "deviceTypeCode": "006", "deviceFeatureCode": "299",
                           "offlineState": "1", "statusList": status])!]
@@ -27,9 +28,13 @@ final class StoreCommandTests: XCTestCase {
     private func make(on: Bool = true, mode: ACMode = .cool, temp: Int = 16, room: Int = 17, set: Int = 16,
                       bridge: Bool = true) async -> (Store, FakeAC) {
         for k in ["smartAuto.v2", "homeBridge", "homeBridge.handsOnUntil", "homeBridge.takeoverUntil",
-                  "homeBridge.pushDueSince", "homeBridge.acFailing", "turboWatch.v2"] { UserDefaults.standard.removeObject(forKey: k) }
+                  "homeBridge.pushDueSince", "homeBridge.wrongSince", "homeBridge.acFailing", "turboWatch.v2"] { UserDefaults.standard.removeObject(forKey: k) }
         HomeBridgeSync.acOKAt = .distantPast
         TurboGuardStore.watches = [:]
+        TurboGuardStore.normal = [:]
+        TurboGuardStore.doubtful = [:]
+        HomeBridgeSync.userChangeAt = .distantPast
+        HomeBridgeSync.kick = []
         if bridge { HomeBridgeLink.stored = HomeBridgeLink(host: "127.0.0.1", port: 9, token: "t", lastSent: .now) }
         let ac = FakeAC([P.power: on ? "1" : "0", P.mode: "\(mode.rawValue)", P.target: "\(temp)", P.indoor: "\(room)",
                          P.unit: "0", P.turbo: "0", P.sleep: "0", P.eco: "0", P.mute: "0", P.fan: "0"])
@@ -85,6 +90,41 @@ final class StoreCommandTests: XCTestCase {
         let s = await ac.status
         XCTAssertEqual(s[P.mode], "2")
         XCTAssertEqual(s[P.target], "18")
+    }
+
+    /// Jan 1 2027, 22:54: set 20, heating with Turbo, room at 31, phone on 5G, bridge not stopping it.
+    func testPhoneStopsRunawayTurbo() async {
+        let (store, ac) = await make(mode: .heat, temp: 20, room: 20, set: 20)
+        HomeBridgeSync.acOKAt = .distantPast
+        XCTAssertTrue(store.bridgeOwnsAuto)
+        await ac.become([P.turbo: "1", P.target: "32", P.indoor: "31"])
+        await store.refresh()
+        await wait(1)
+        let s = await ac.status
+        XCTAssertEqual(s[P.turbo], "0")
+        XCTAssertEqual(s[P.mode], "2")
+        XCTAssertEqual(s[P.target], "20")
+    }
+
+    /// The same from a background check, with the app closed.
+    func testBackgroundCheckStopsRunawayTurbo() async {
+        let (store, ac) = await make(mode: .heat, temp: 20, room: 20, set: 20)
+        HomeBridgeSync.acOKAt = .distantPast
+        await ac.become([P.turbo: "1", P.target: "32", P.indoor: "31"])
+        await store.backgroundTick()
+        let s = await ac.status
+        XCTAssertEqual(s[P.turbo], "0")
+        XCTAssertEqual(s[P.mode], "2")
+    }
+
+    /// Turbo on its way to the set temperature is left alone.
+    func testWorkingTurboIsLeftAlone() async {
+        let (store, ac) = await make(mode: .heat, temp: 20, room: 17, set: 20)
+        await ac.become([P.turbo: "1", P.target: "32"])
+        await store.refresh()
+        await wait(1)
+        let sent = await ac.commands
+        XCTAssertEqual(sent.count, 0, "\(sent)")
     }
 
     func testWithoutBridge() async {

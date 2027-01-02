@@ -49,6 +49,13 @@ struct SmartAuto: Codable, Equatable {
     /// The AC hasn't reported the new mode: send it again after this long (slower after three tries).
     static let resendAfter: TimeInterval = 75
 
+    static let turboMax: TimeInterval = 60 * 60
+
+    /// A number Turbo puts on the AC itself. ConnectLife can show it before it shows Turbo.
+    static func turboLike(_ t: Int, mode: ACMode, fahrenheit: Bool) -> Bool {
+        mode == .heat ? t >= (fahrenheit ? 86 : 30) : t <= (fahrenheit ? 64 : 18)
+    }
+
     /// Where Smart ends Turbo: past the set temperature by up to 3 °C, but never more than half the band. Running
     /// 3 °C past with a 3 °C band landed exactly where Smart switches to the opposite mode.
     static func turboStopTarget(mode: ACMode, set: Int, band: Int, fahrenheit: Bool) -> Double? {
@@ -192,7 +199,8 @@ struct SmartAuto: Codable, Equatable {
         if turboOn {
             let boostMode = s.turboMode.flatMap(ACMode.init(rawValue:)) ?? current
             let reached = room.map { Self.turboReached(mode: boostMode, room: $0, set: set, band: band, fahrenheit: a.fahrenheit) } ?? false
-            if reached || boostMode != final || !boostMode.allowsTemperature {
+            let tooLong = boosting && now.timeIntervalSince(s.turboSentAt ?? now) >= Self.turboMax
+            if reached || tooLong || boostMode != final || !boostMode.allowsTemperature {
                 props[P.turbo] = 0
                 if boosting { props[P.fan] = FanSpeed.auto.rawValue }
                 if final.allowsTemperature { props[P.target] = set }

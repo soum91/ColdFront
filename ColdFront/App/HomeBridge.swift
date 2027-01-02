@@ -182,7 +182,9 @@ extension Store {
     /// Checks the AC against Smart while the bridge is in charge. If the unit sits in the wrong mode
     /// (cooling with the room past the heat threshold, or the other way round) for longer than the bridge
     /// could legitimately take, this phone takes over Smart for 30 minutes. 6 min after a change you made (the
-    /// bridge sends it again every 75 s), 25 min otherwise (its 5 min hold plus 10 min between switches).
+    /// bridge sends it again every 75 s), 25 min otherwise (its 5 min hold plus 10 min between switches), 3 min
+    /// when this phone can't see the bridge. At once when Turbo is running with the room already past the point
+    /// where Smart would switch to the other mode: a working bridge ends Turbo long before that.
     func bridgeWatchdog() {
         guard bridgeHasAC, bridgeOwnsAuto else { HomeBridgeSync.wrongSince = [:]; return }
         let now = Date()
@@ -192,11 +194,18 @@ extension Store {
             }
             let set = Double(s.target(for: a)), band = Double(s.band(for: a))
             let wrong = (a.mode == .cool && room <= set - band) || (a.heatSupported && a.mode == .heat && room >= set + band)
+            if wrong, a.flag(P.turbo), now.timeIntervalSince(HomeBridgeSync.userChangeAt) > 60 {
+                HomeBridgeSync.takeoverUntil = now.addingTimeInterval(30 * 60)
+                HomeBridgeSync.kick.insert(a.id)
+                HomeBridgeSync.wrongSince[a.id] = nil
+                continue
+            }
+            let unseen = now.timeIntervalSince(HomeBridgeSync.acOKAt) > 10 * 60
             guard wrong else { HomeBridgeSync.wrongSince[a.id] = nil; continue }
             let since = HomeBridgeSync.wrongSince[a.id] ?? now
             HomeBridgeSync.wrongSince[a.id] = since
             let afterChange = now.timeIntervalSince(HomeBridgeSync.userChangeAt) < 15 * 60
-            if now.timeIntervalSince(since) >= (afterChange ? 6 * 60 : 25 * 60) {
+            if now.timeIntervalSince(since) >= (unseen ? 3 * 60 : afterChange ? 6 * 60 : 25 * 60) {
                 HomeBridgeSync.takeoverUntil = now.addingTimeInterval(30 * 60)
                 HomeBridgeSync.kick.insert(a.id)
                 HomeBridgeSync.wrongSince[a.id] = nil
@@ -291,6 +300,13 @@ extension Store {
               let en = au["enabled"] as? Bool,
               let sp = (au["setpoint"] as? NSNumber)?.doubleValue,
               let band = (au["band"] as? NSNumber)?.doubleValue else { return }
+        // Bridge firmware up to 1.11.29 could take Turbo's own 30 to 32 for the set temperature. Correct it there
+        // instead of copying it here.
+        if en, sp >= 30, let mine = smart[a.id], mine.enabled,
+           (mine.fahrenheit ? Double(mine.setpoint - 32) * 5 / 9 : Double(mine.setpoint)) < 30 {
+            pushSmartAutoToBridge()
+            return
+        }
         if let src = au["source"] as? String { Govee.shared.acOnly[a.id] = (src == "ac") }
         var s = smart[a.id] ?? SmartAuto(enabled: false, setpoint: 21, fahrenheit: a.fahrenheit)
         let f = s.fahrenheit
@@ -360,7 +376,11 @@ enum HomeBridgeSync {
         set { UserDefaults.standard.set(newValue ? Date() : nil, forKey: "homeBridge.pushDueSince") }
     }
     /// Watchdog state: when the AC started looking wrong, the person's last Smart change, and takeover.
-    static var wrongSince: [String: Date] = [:]
+    /// Kept across launches, so background checks half an hour apart add up.
+    static var wrongSince: [String: Date] {
+        get { UserDefaults.standard.dictionary(forKey: "homeBridge.wrongSince") as? [String: Date] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "homeBridge.wrongSince") }
+    }
     static var userChangeAt = Date.distantPast
     static var kick: Set<String> = []   // run Smart now as if the person asked, once
     static var takeoverUntil: Date {

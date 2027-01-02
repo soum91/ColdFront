@@ -24,6 +24,8 @@ enum TurboGuardStore {
     }
     /// Last set temperature seen with Turbo off.
     static var normal: [String: (temp: Int, at: Date)] = [:]
+    /// A reading that could be Turbo's own temperature, shown before Turbo itself. Counts once it stays.
+    static var doubtful: [String: (temp: Int, since: Date)] = [:]
 
     private static func load() -> [String: TurboWatch] {
         guard let d = UserDefaults.standard.data(forKey: key),
@@ -36,7 +38,8 @@ extension Store {
     static func turboStopGap(fahrenheit: Bool) -> Double { fahrenheit ? 5 : 3 }
 
     /// Keep track of the set temperature before Turbo. Call with every fresh reading.
-    func observeTurbo(_ list: [Appliance], now: Date = Date()) {
+    /// `own` is true for what this app is sending, which needs no second look.
+    func observeTurbo(_ list: [Appliance], own: Bool = false, now: Date = Date()) {
         for a in list where a.isAirConditioner {
             if a.isOn, a.flag(P.turbo) {
                 guard TurboGuardStore.watches[a.id] == nil else { continue }
@@ -45,7 +48,14 @@ extension Store {
                 TurboGuardStore.watches[a.id] = TurboWatch(set: recent ? n?.temp : nil)
             } else {
                 TurboGuardStore.watches[a.id] = nil
-                if a.isOn, a.mode.allowsTemperature, let t = a.targetTemp { TurboGuardStore.normal[a.id] = (t, now) }
+                guard a.isOn, a.mode.allowsTemperature, let t = a.targetTemp else { continue }
+                if !own, let n = TurboGuardStore.normal[a.id], n.temp != t,
+                   SmartAuto.turboLike(t, mode: a.mode, fahrenheit: a.fahrenheit) {
+                    if TurboGuardStore.doubtful[a.id]?.temp != t { TurboGuardStore.doubtful[a.id] = (t, now) }
+                    if now.timeIntervalSince(TurboGuardStore.doubtful[a.id]!.since) < 3 * 60 { continue }
+                }
+                TurboGuardStore.doubtful[a.id] = nil
+                TurboGuardStore.normal[a.id] = (t, now)
             }
         }
     }

@@ -118,8 +118,9 @@ final class Store: ObservableObject {
         defer { History.shared.save() }
         bridgeWatchdog()
         for a in fresh where !bridgeOwnsAuto {
-            guard let st = smartAuto(a) else { continue }
             let kicked = HomeBridgeSync.kick.remove(a.id) != nil
+            if kicked { smart[a.id]?.personChanged() }
+            guard let st = smartAuto(a) else { continue }
             let (cmd, next) = st.decide(for: a, room: roomTemp(a).value, userAction: kicked,
                                         beginStartup: coldStarts.contains(a.id))
             if next != st { smart[a.id] = next }
@@ -172,7 +173,7 @@ final class Store: ObservableObject {
         let before = appliances[idx]
         let props = complete(before, raw)
         for (k, v) in props { appliances[idx].status[k] = String(v) }
-        observeTurbo([appliances[idx]])
+        observeTurbo([appliances[idx]], own: true)
         pendingUntil[id] = Date().addingTimeInterval(8)
         notice = nil
         let seq = (commandSeq[id] ?? 0) + 1
@@ -280,6 +281,7 @@ final class Store: ObservableObject {
         guard !bridgeOwnsAuto else { return }   // the bridge decides
         for a in appliances where smartAuto(a) != nil {
             let kicked = HomeBridgeSync.kick.remove(a.id) != nil
+            if kicked { smart[a.id]?.personChanged() }
             applySmart(a, userAction: kicked, beginStartup: coldStarts.contains(a.id))
         }
     }
@@ -426,7 +428,7 @@ final class Store: ObservableObject {
         let before = appliances[idx]
         let props = complete(before, raw)
         for (k, v) in props { appliances[idx].status[k] = String(v) }
-        observeTurbo([appliances[idx]])
+        observeTurbo([appliances[idx]], own: true)
         pendingUntil[id] = Date().addingTimeInterval(8)
         notice = nil
         let seq = (commandSeq[id] ?? 0) + 1
