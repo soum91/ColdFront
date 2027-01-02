@@ -1,5 +1,13 @@
 # Changelog
 
+## [build-61] - 2027-01-02
+
+## Verified changes since build-60
+
+- Equinox 1.9.1: the phone stops Turbo itself when the room is far past the set temperature and the Keystone Bridge hasn't ([`8c57581e`](https://github.com/soum91/ColdFront/commit/8c57581efe3728aaae4ffbd015d6368044634624); `ColdFront/App/HomeBridge.swift`, `ColdFront/Model/SmartAuto.swift`, `ColdFront/Model/Store.swift`, and 3 more)
+
+[Inspect exact code changes](https://github.com/soum91/ColdFront/compare/build-60...build-61)
+
 ## [build-60] - 2027-01-01
 
 ## Verified changes since build-59
