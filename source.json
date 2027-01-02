@@ -20,6 +20,15 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "1.9.1.61",
+          "buildVersion": "61",
+          "date": "2027-01-02T04:09:19Z",
+          "localizedDescription": "- Equinox 1.9.1: the phone stops Turbo itself when the room is far past the set temperature and the Keystone Bridge hasn't (8c57581)\n- docs: record factual changes for build-60 [skip ci] (12a0d21)",
+          "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-61/Equinox-1.9.1-build-61.ipa",
+          "size": 1509658,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.9.0.60",
           "buildVersion": "60",
           "date": "2027-01-01T17:11:12Z",
@@ -234,22 +243,13 @@
           "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-35/Equinox-1.7.0-build-35.ipa",
           "size": 1280665,
           "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.7.0.34",
-          "buildVersion": "34",
-          "date": "2026-11-05T16:08:05Z",
-          "localizedDescription": "- Home screen widget that actually renders, and an Exhale-style continuous temperature graph (2effc4c)",
-          "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-34/Equinox-1.7.0-build-34.ipa",
-          "size": 1250219,
-          "minOSVersion": "17.0"
         }
       ],
-      "version": "1.9.0.60",
-      "versionDate": "2027-01-01T17:11:12Z",
-      "versionDescription": "- CI: put the rendered chart pictures on the CI log branch (aba4064)\n- docs: record factual changes for build-59 [skip ci] (6db1af6)",
-      "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-60/Equinox-1.9.0-build-60.ipa",
-      "size": 1503312,
+      "version": "1.9.1.61",
+      "versionDate": "2027-01-02T04:09:19Z",
+      "versionDescription": "- Equinox 1.9.1: the phone stops Turbo itself when the room is far past the set temperature and the Keystone Bridge hasn't (8c57581)\n- docs: record factual changes for build-60 [skip ci] (12a0d21)",
+      "downloadURL": "https://github.com/soum91/ColdFront/releases/download/build-61/Equinox-1.9.1-build-61.ipa",
+      "size": 1509658,
       "appPermissions": {}
     }
   ],
